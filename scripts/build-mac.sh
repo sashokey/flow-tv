@@ -1,14 +1,15 @@
-set -eu
+set -euo pipefail
+export PYTHONWARNINGS=error
 cd "$(dirname "$0")/.."
-out=$(python3 -B -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve())' "$1")
+out=$(python3 -B -Werror -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve())' "$1")
 case "$out/" in "$PWD/"*) exit 2 ;; esac
 . scripts/host-env.sh "$out"
-python3 -B scripts/localize.py --out "$out"
+python3 -B -Werror scripts/localize.py --out "$out"
 app="$out/Flow TV.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-python3 -B scripts/notices.py "$out" "$app/Contents/Resources"
+python3 -B -Werror scripts/notices.py "$out" "$app/Contents/Resources"
 cp -R "$out"/mac/app/*.lproj "$app/Contents/Resources/"
-python3 -B scripts/bundle_info.py mac/Info.plist "$app/Contents/Info.plist"
+python3 -B -Werror scripts/bundle_info.py mac/Info.plist "$app/Contents/Info.plist"
 art=$(mktemp -d "$out/icon.XXXXXXXX")
 mkdir "$art/FlowTV.iconset"
 clang -Wall -Wextra -Werror -fobjc-arc -framework AppKit mac/AppIcon.m -o "$art/render"
@@ -20,13 +21,13 @@ clang -Wall -Wextra -Werror -fobjc-arc -framework AppKit mac/AppIcon.m -o "$art/
     go build -trimpath -buildvcs=false -ldflags="-s -w" -o "$app/Contents/MacOS/FlowTV" ./cmd/flow
 )
 action="$app/Contents/PlugIns/Play.appex"
-python3 -B scripts/localize.py --out "$out"
+python3 -B -Werror scripts/localize.py --out "$out"
 mkdir -p "$action/Contents/MacOS" "$action/Contents/Resources"
 cp -R "$out"/mac/action/*.lproj "$action/Contents/Resources/"
 xcrun actool mac/QuickAction/Assets.xcassets --compile "$action/Contents/Resources" \
     --platform macosx --minimum-deployment-target 27.0 --target-device mac --warnings --errors
-python3 -B scripts/bundle_info.py mac/QuickAction/Info.plist "$action/Contents/Info.plist"
-clang -Werror=deprecated-declarations -O2 -fobjc-arc -fapplication-extension -framework AppKit -framework Foundation -framework UniformTypeIdentifiers \
+python3 -B -Werror scripts/bundle_info.py mac/QuickAction/Info.plist "$action/Contents/Info.plist"
+clang -Wall -Wextra -Werror -O2 -fobjc-arc -fapplication-extension -framework AppKit -framework Foundation -framework UniformTypeIdentifiers \
     -Wl,-e,_NSExtensionMain mac/QuickAction/Action.m -o "$action/Contents/MacOS/Play"
 sign_local() {
     rcodesign sign --timestamp-url none --code-signature-flags runtime --p12-file "$FLOW_MAC_STORE" \

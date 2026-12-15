@@ -1,5 +1,5 @@
 import copy
-import importlib.util
+import sys
 import json
 from pathlib import Path
 import plistlib
@@ -8,25 +8,23 @@ import unittest
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+import localize
+
 TAGS = set("en zh-Hans hi es fr bn pt id ru de ja".split())
 
 
 class Catalogs(unittest.TestCase):
-    def setUp(self):
-        path = ROOT / "scripts/localize.py"
-        self.assertTrue(path.exists(), "Localization generator missing")
-        spec = importlib.util.spec_from_file_location("localize", path)
-        self.generator = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(self.generator)
-        self.catalogs = {p.stem: json.loads(p.read_text()) for p in (ROOT / "locales").glob("*.json")}
+    def setUp(self) -> None:
+        self.catalogs: dict[str, localize.Catalog] = {p.stem: json.loads(p.read_text()) for p in (ROOT / "locales").glob("*.json")}
 
-    def test_eleven_catalogs(self):
+    def test_eleven_catalogs(self) -> None:
         self.assertEqual(set(self.catalogs), TAGS)
         required = set("app_name finder_play_on_tv pair_enter_code pair_failed local_network_usage source_invalid play pause seek_forward seek_back stop buffering".split())
         for catalog in self.catalogs.values():
             self.assertEqual(catalog.keys(), self.catalogs["en"].keys())
             self.assertTrue(required <= catalog.keys())
-        self.generator.validate(self.catalogs)
+        localize.validate(self.catalogs)
         for invalid in [None, "", "TODO", self.catalogs["en"]["source_invalid"]]:
             bad = copy.deepcopy(self.catalogs)
             if invalid is None:
@@ -34,22 +32,22 @@ class Catalogs(unittest.TestCase):
             else:
                 bad["es"]["source_invalid"] = invalid
             with self.assertRaises(ValueError):
-                self.generator.validate(bad)
+                localize.validate(bad)
 
-    def test_no_inline_copy(self):
+    def test_no_inline_copy(self) -> None:
         for raw in ['Toast.makeText(ctx, "Failed", 0)', 'action.title = @"Play on TV";',
                     '<key>CFBundleDisplayName</key><string>Play on TV</string>', 'label.setText("Play");']:
-            self.assertTrue(self.generator.inline_copy(raw), raw)
-        self.assertEqual(self.generator.audit(ROOT), [])
+            self.assertTrue(localize.inline_copy(raw), raw)
+        self.assertEqual(localize.audit(ROOT), [])
 
-    def test_parameters_and_plurals(self):
+    def test_parameters_and_plurals(self) -> None:
         bad = copy.deepcopy(self.catalogs)
         bad["ru"]["paired_with"] = "ТВ"
         with self.assertRaises(ValueError):
-            self.generator.validate(bad)
+            localize.validate(bad)
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
-            self.generator.generate(out)
+            localize.generate(out)
             for tag, catalog in self.catalogs.items():
                 for target in ["app", "action"]:
                     bundle = out / "mac" / target / (tag + ".lproj")
@@ -62,14 +60,14 @@ class Catalogs(unittest.TestCase):
                     self.assertIn("other", forms["devices_found"]["count"])
             tree = ET.parse(out / "android/res/values-ru/strings.xml")
             self.assertEqual({e.get("quantity") for e in tree.findall("plurals/item")}, {"one","few","many","other"})
-            self.assertIn("%1$s", tree.find("string[@name='paired_with']").text)
+            self.assertIn("%1$s", tree.findtext("string[@name='paired_with']") or "")
 
-    def test_locale_resolution(self):
+    def test_locale_resolution(self) -> None:
         for requested, wanted in [("zh-CN","zh-Hans"), ("zh-Hans-SG","zh-Hans"),
                                   ("ru-RU","ru"), ("in_ID","id"), ("pt-BR","pt"), ("xx","en")]:
-            self.assertEqual(self.generator.resolve(requested), wanted)
+            self.assertEqual(localize.resolve(requested), wanted)
 
-    def test_setup_errors(self):
+    def test_setup_errors(self) -> None:
         for catalog in self.catalogs.values():
             for kind in ("remote_failed", "player_unreachable"):
                 self.assertIn(kind, catalog.keys())

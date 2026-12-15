@@ -15,7 +15,7 @@ TAGS = set("en zh-Hans hi es fr bn pt id ru de ja".split())
 
 
 class Translations(unittest.TestCase):
-    def test_no_unkeyed_ui(self):
+    def test_no_unkeyed_ui(self) -> None:
         self.assertEqual(localize.audit(ROOT),[])
         catalogs = {p.stem:json.loads(p.read_bytes()) for p in (ROOT/"locales").glob("*.json")}
         localize.validate(catalogs)
@@ -24,7 +24,7 @@ class Translations(unittest.TestCase):
         with self.assertRaises(ValueError):
             localize.validate(catalogs)
 
-    def test_mac_resources(self):
+    def test_mac_resources(self) -> None:
         app = OUT/"Flow TV.app/Contents"
         for folder in (app,app/"PlugIns/Play.appex/Contents"):
             bundles = list((folder/"Resources").glob("*.lproj"))
@@ -37,7 +37,7 @@ class Translations(unittest.TestCase):
                 for key,value in source["devices_found"].items():
                     self.assertEqual(forms["devices_found"]["count"][key],value)
 
-    def test_android_resources(self):
+    def test_android_resources(self) -> None:
         report = subprocess.check_output(["aapt2","dump","badging",OUT/"FlowTV.apk"],text=True)
         locales = next(line for line in report.splitlines() if line.startswith("locales:"))
         effective = {localize.resolve(item.strip("'")) for item in locales.split()[1:]}
@@ -50,7 +50,7 @@ class Translations(unittest.TestCase):
             self.assertEqual({elem.get("name") for elem in data.getroot()},set(rows))
             for key, value in rows.items():
                 if isinstance(value,str):
-                    self.assertEqual(data.find(f"string[@name='{key}']").text,localize.android_text(value))
+                    self.assertEqual(data.findtext(f"string[@name='{key}']"),localize.android_text(value))
                     self.assertIn("string/"+key,table)
             self.assertIn(rows["finder_play_on_tv"],table)
 

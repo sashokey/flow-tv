@@ -11,12 +11,12 @@ import inputs
 
 
 class Members(unittest.TestCase):
-    def setUp(self):
+    def setUp(self) -> None:
         work = tempfile.TemporaryDirectory()
         self.addCleanup(work.cleanup)
         self.root = Path(work.name)
 
-    def test_tar_safety(self):
+    def test_tar_safety(self) -> None:
         src = self.root / "example.tar"
         for name, link in [("root/../escape", None), ("/root/file", None),
                            ("root/alias", "file"), ("root/alias", "../../escape")]:
@@ -29,7 +29,7 @@ class Members(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     inputs.inspect_tar(src)
 
-    def test_zip_safety(self):
+    def test_zip_safety(self) -> None:
         src = self.root / "example.zip"
         for name in ("../escape", "/absolute", "root/../../escape", "root/link"):
             with self.subTest(name=name):
@@ -41,7 +41,7 @@ class Members(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     inputs.inspect_zip(src)
 
-    def test_regular_archive(self):
+    def test_regular_archive(self) -> None:
         src = self.root / "regular.tar"
         with tarfile.open(src, "w") as archive:
             row = tarfile.TarInfo("package/content")

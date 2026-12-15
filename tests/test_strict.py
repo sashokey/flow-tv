@@ -1,0 +1,168 @@
+from pathlib import Path
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+from test_patches import invoke
+
+ROOT = Path(__file__).resolve().parents[1]
+OUT = Path(sys.argv.pop(1)).resolve()
+MODULE = Path("crates/svpflow2/src")
+
+
+class StrictChecks(unittest.TestCase):
+    def setUp(self) -> None:
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.base = Path(temp.name)
+        self.project = self.base / "project"
+        shutil.copytree(ROOT, self.project, ignore=shutil.ignore_patterns(".git", "__pycache__"))
+        self.env = os.environ.copy()
+        self.env.pop("PYTHONWARNINGS", None)
+
+    def execute(self, *args: str | Path) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(args, cwd=self.project, env=self.env, text=True, capture_output=True)
+
+    def test_replaced_sdk_after_extraction(self) -> None:
+        host = self.base / "host"
+        host.mkdir()
+        for name in ("go", "bin", "android-37.0"):
+            (host / name).symlink_to(OUT / "host" / name, target_is_directory=True)
+        platform = host / "android-37.2"
+        platform.mkdir()
+        (platform / "android.jar").write_bytes(b"other SDK")
+        result = self.execute("bash", "-c", '. scripts/host-env.sh "$1"', "test", self.base)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("android.jar", result.stderr)
+
+    def test_replaced_javac(self) -> None:
+        javac = self.base / "javac"
+        javac.write_text("#!/bin/sh\necho javac 1.0\n")
+        javac.chmod(0o755)
+        self.env["PATH"] = str(self.base) + os.pathsep + self.env["PATH"]
+        result = self.execute("bash", "-c", '. scripts/host-env.sh "$1"', "test", OUT)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("javac", result.stderr)
+
+    def test_bad_finder_arguments(self) -> None:
+        binary = self.base / "finder"
+        result = self.execute("clang", "-Wall", "-Wextra", "-Werror", "-fobjc-arc", "-framework", "AppKit",
+                              "-framework", "UniformTypeIdentifiers", "mac/tests/FinderActionTests.m", "-o", binary)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        movie = self.base / "movie.mkv"
+        movie.touch()
+        self.assertEqual(self.execute(binary, movie, movie).returncode, 1)
+        self.assertEqual(self.execute(binary).returncode, 1)
+
+    def test_cgo_warning(self) -> None:
+        source = self.project / "mac/internal/platform/bridge.m"
+        with source.open("a") as stream:
+            stream.write("\nvoid probe(int unused_argument) {}\n")
+        result = self.execute("bash", "-c", "cd mac && . ../scripts/mac-env.sh && go build ./internal/platform")
+        self.assertIn("unused parameter 'unused_argument'", result.stderr)
+        self.assertNotEqual(result.returncode, 0)
+
+    def test_java_warning(self) -> None:
+        source = self.project / "android/tests/Receive.java"
+        with source.open("a") as stream:
+            stream.write("\nclass Probe { java.util.List raw; }\n")
+        result = self.execute("bash", "scripts/test-launch.sh")
+        self.assertIn("[rawtypes]", result.stderr)
+        self.assertNotEqual(result.returncode, 0)
+
+    def test_child_warning(self) -> None:
+        (self.project / "patches.py").write_text('import warnings\nwarnings.warn("probe")\n')
+        from unittest.mock import patch
+        with patch.dict(os.environ, self.env, clear=True):
+            result = invoke(self.project)
+        self.assertIn("UserWarning: probe", result.stderr)
+        self.assertNotEqual(result.returncode, 0)
+
+    def test_failed_producer(self) -> None:
+        result = self.execute("bash", "-c", ". scripts/mac-env.sh; false | cat")
+        self.assertEqual(result.returncode, 1)
+
+    def test_static_analysis(self) -> None:
+        sentinel = self.project / "tests/locales/test_stop.py"
+        sentinel.write_text('raise RuntimeError("reached tests")\n')
+        for path, defect, diagnostic in (
+            ("tests/probe.py", 'count: int = "invalid"', "probe.py"),
+            ("scripts/probe.sh", 'set -euo pipefail\nunused_probe=1', "SC2034"),
+            ("mac/internal/offer/probe.go", 'package offer\nimport "fmt"\nfunc Probe(){fmt.Printf("%d", "x")}', "probe.go"),
+            ("tests/contracts/peer_test.go", 'func Probe(x int) bool { return x == x }', "SA4000"),
+        ):
+            with self.subTest(path=path):
+                target = self.project / path
+                original = target.read_bytes() if target.exists() else b""
+                target.write_bytes(original + b"\n" + defect.encode() + b"\n")
+                result = self.execute("bash", "scripts/check.sh", OUT)
+                self.assertIn(diagnostic, result.stdout + result.stderr)
+                self.assertNotEqual(result.returncode, 0)
+                if original:
+                    target.write_bytes(original)
+                else:
+                    target.unlink()
+
+    def test_invalid_shader_with_matching_hash(self) -> None:
+        release = self.base / "render/flow_shader.h"
+        release.parent.mkdir()
+        (self.base / "tools/bin").mkdir(parents=True)
+        shutil.copy2(OUT / "tools/bin/glslang", self.base / "tools/bin/glslang")
+        pins = self.project / "dependencies.lock"
+        lock = json.loads(pins.read_bytes())
+        for version, body in (("310 es", "undefinedFunction();"), ("450", "")):
+            with self.subTest(version=version):
+                release.write_text('static const char* synthesis = R"SVP(#version ' + version +
+                                   '\nvoid main(){' + body + '}\n)SVP";\n')
+                lock["release"]["render/flow_shader.h"] = hashlib.sha256(release.read_bytes()).hexdigest()
+                pins.write_text(json.dumps(lock))
+                result = self.execute(sys.executable, "-B", "-Werror", "scripts/verify-engine.py", "release", self.base)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("GLSL", result.stderr)
+
+    def test_clippy_distinguishes_insertions(self) -> None:
+        module = OUT / "port/engine" / MODULE
+        reference = (module / "reference.rs").read_text().splitlines()
+        dispatch = next(i for i, line in enumerate(reference, 1) if "crate::gles::queue" in line)
+        for file, line, reject in (("reference.rs", 1, False), ("reference.rs", dispatch, True),
+                                   ("gles.rs", 5, True), ("lib.rs", 22, True)):
+            with self.subTest(file=file, line=line):
+                span = dict(file_name=str(MODULE / file), line_start=line, line_end=line, is_primary=True)
+                message = dict(level="warning", rendered="probe", spans=[span])
+                events = [dict(reason="compiler-message", message=message), dict(reason="build-finished", success=True)]
+                result = subprocess.run([sys.executable, "-B", "-Werror", self.project / "scripts/rust_checks.py", OUT],
+                                        input="".join(json.dumps(e) + "\n" for e in events),
+                                        text=True, capture_output=True)
+                self.assertEqual(result.returncode != 0, reject, result.stderr)
+                self.assertEqual("probe" in result.stderr, reject)
+
+    def test_unreviewed_rust(self) -> None:
+        port = self.base / "port"
+        stock = OUT / "src/osvp"
+        result = self.execute("bash", "scripts/transform.sh", stock, port)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        generated = port / "engine" / MODULE
+        pins = self.project / "dependencies.lock"
+        for file, expression in (("gles.rs", "Some(1).unwrap()"), ("reference.rs", "unsafe { 1 }"),
+                                 ("lib.rs", "None::<i32>.unwrap()")):
+            with self.subTest(file=file):
+                target = generated / file
+                original = target.read_bytes()
+                target.write_bytes(original + f"\nfn probe() -> i32 {{ {expression} }}\n".encode())
+                lock = json.loads((ROOT / "dependencies.lock").read_bytes())
+                lock["generated"][file] = hashlib.sha256(target.read_bytes()).hexdigest()
+                pins.write_text(json.dumps(lock))
+                result = subprocess.run([sys.executable, "-B", "-Werror", self.project / "scripts/verify-engine.py",
+                                         "generated", generated, stock / MODULE], cwd=port, capture_output=True, text=True)
+                target.write_bytes(original)
+                self.assertIn("Rust", result.stderr)
+                self.assertNotEqual(result.returncode, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

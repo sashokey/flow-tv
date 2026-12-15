@@ -136,7 +136,7 @@ func report(err error) {
 		platform.Notice("remote_failed", "")
 	case errors.Is(err, errLaunch):
 		platform.Notice("player_unreachable", "")
-	case errors.Is(err, invalidFile):
+	case errors.Is(err, errInvalidFile):
 		platform.Notice("source_invalid", "")
 	case errors.Is(err, remote.ErrUnpaired):
 		platform.Notice("pair_failed", "")
@@ -175,7 +175,7 @@ func run() {
 		}
 		uri, err := url.Parse(selection)
 		if err != nil {
-			report(invalidFile)
+			report(errInvalidFile)
 			continue
 		}
 		report(files.OpenMovie(context.Background(), uri))

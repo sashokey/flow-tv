@@ -45,6 +45,9 @@
     },
     "placebo.tar.gz": {
       "AGENTS.md": "CONTRIBUTING.md"
+    },
+    "glslang-16.7.0-macos-universal-release.zip": {
+      "bin/glslangValidator": "glslang"
     }
   },
   "archives": {
@@ -169,6 +172,56 @@
       "revision": "27673755cc88467e5d201001df7152475275a97f",
       "sha256": "33e943c7899689f9638e0b76f615c42aa9b73b4344c0bc816f60837ed08b8da5",
       "url": "https://codeload.github.com/KhronosGroup/Vulkan-Headers/tar.gz/27673755cc88467e5d201001df7152475275a97f"
+    },
+    "mypy": {
+      "file": "mypy-2.4.1-cp315-cp315-macosx_11_0_arm64.whl",
+      "url": "https://files.pythonhosted.org/packages/57/5b/e44a2edb0b25a9f1429de770e1d0238af23302671dd40c77ac5efeb0c559/mypy-2.4.1-cp315-cp315-macosx_11_0_arm64.whl",
+      "sha256": "db599d03e7d60d15f2e0a11665c18bc52a88699fcab990fdf8cecd5be8ac801c"
+    },
+    "mypy_extensions": {
+      "file": "mypy_extensions-1.2.0-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/b5/99/7b1adac7e97ce7bbda34792dc6e9b2f5cc5cffd1875883f78a818b2a2687/mypy_extensions-1.2.0-py3-none-any.whl",
+      "sha256": "993e7a20aa5671eb41a7132cf555af30062da99729601601b9a8382b11cae768"
+    },
+    "ast_serialize": {
+      "file": "ast_serialize-0.13.1-cp315-abi3.abi3t-macosx_11_0_arm64.whl",
+      "url": "https://files.pythonhosted.org/packages/23/c4/a8a2ca21e3943555b48221f8fba546877a7ad39efaf6505506524967d7c4/ast_serialize-0.13.1-cp315-abi3.abi3t-macosx_11_0_arm64.whl",
+      "sha256": "68f8829d114dab6c9db4a8bbb8d0e342958faee1b5e15a29022678df639960f8"
+    },
+    "librt": {
+      "file": "librt-0.17.0-cp315-cp315-macosx_11_0_arm64.whl",
+      "url": "https://files.pythonhosted.org/packages/33/39/1e915df6856286080328d5bb59f6212ca898177e6703d51f9bcdfc33d4cc/librt-0.17.0-cp315-cp315-macosx_11_0_arm64.whl",
+      "sha256": "b00337cf863338beb677f1ee84eb5d1e7c2b9e6ff3e1737951731bde24d95997"
+    },
+    "pathspec": {
+      "file": "pathspec-1.1.1-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/f1/d9/7fb5aa316bc299258e68c73ba3bddbc499654a07f151cba08f6153988714/pathspec-1.1.1-py3-none-any.whl",
+      "sha256": "a00ce642f577bf7f473932318056212bc4f8bfdf53128c78bbd5af0b9b20b189"
+    },
+    "typing_extensions": {
+      "file": "typing_extensions-4.16.0-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl",
+      "sha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8"
+    },
+    "shellcheck": {
+      "file": "shellcheck-v0.11.0.darwin.aarch64.tar.xz",
+      "url": "https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.darwin.aarch64.tar.xz",
+      "sha256": "56affdd8de5527894dca6dc3d7e0a99a873b0f004d7aabc30ae407d3f48b0a79"
+    },
+    "clippy": {
+      "file": "clippy-1.100.1-aarch64-apple-darwin.tar.xz",
+      "url": "https://static.rust-lang.org/dist/2026-11-27/clippy-1.100.1-aarch64-apple-darwin.tar.xz",
+      "sha256": "0eb73a6b5b7c6cbf44da39f0da017b23442a500b4ba565ea880af48df10bde82"
+    },
+    "staticcheck": {
+      "file": "staticcheck_darwin_arm64.tar.gz",
+      "url": "https://github.com/dominikh/go-tools/releases/download/2026.2.2/staticcheck_darwin_arm64.tar.gz",
+      "sha256": "c054bf7f561f5668175d31ec8770f6104b89ccb41f0f0b4ce92d423c34365417"
+    },
+    "glslang": {
+      "file": "glslang-16.7.0-macos-universal-release.zip",
+      "url": "https://github.com/KhronosGroup/glslang/releases/download/16.7.0/glslang-16.7.0-macos-universal-release.zip",
+      "sha256": "3836a71b3061ae97774564322bf02076d09aa1442cfad8ca304e50c31380ecfd"
     }
   },
   "cargo": "45e720c88b7961e6c5959c8887e01fbc5b8eb40ecd4433648e8d7bc16da79181",
@@ -185,7 +238,7 @@
   },
   "generated": {
     "flow_shader.h": "52cb4bb15ade5b0e70852ea8c0e4b71ee4d4c850fffcff64af17f70fabafa86c",
-    "gles.rs": "3ba5e5833aad5cd78b11742f412dd2b06350c3bfbc6e4ca8455a9f2d7ab2d72f",
+    "gles.rs": "1a308e41295cc6d5c1398e4bb5101844b24e7e15f91b88dc8b9fde8480517d8a",
     "lib.rs": "39bf8e9185d12f6401aaa4bb0369fe4c58514217df27a1ca83277fc2a447f05c",
     "reference.rs": "cdedb4ba75663a4d31314ce3be482f6989bb99db118f79b25629b7a719816cbc"
   },
@@ -248,18 +301,23 @@
   },
   "patchTools": {
     "opensvpflow/dispatch.rs": "78a1dc62fcd4745259acccc5275587a2d058f74e168e7ed9dd7c5fcdb71552bb",
-    "opensvpflow/generate.py": "f1408c6e00c4798bfd1e6dc9d73c1f5eac1aa6f5e3eca0e755a42620f8d87e89",
-    "opensvpflow/render.py": "4c640b0030f5267f354e7ca6844cdb29200b3038d79e2ee1804b990956060570",
-    "opensvpflow/shader.sh": "5affe28656c0ae1a67ef2f099f66b4862aedd9b60ae3f3b24724f5e11458bd23",
+    "opensvpflow/generate.py": "7473c00a3e65899ea385407801ae545bb43aa3c076a92271e75319861a3cc97c",
+    "opensvpflow/render.py": "22aa3e9538993cf87bf406bfecc77706757e7cf900fd6b6a27c66ad607be450d",
+    "opensvpflow/shader.sh": "dbab7a1f186340078a5176dd0871fd3b32f01f9a0275e63c1df5c9d81b5587d0",
     "opensvpflow/synthesis.glsl": "3c6786e40500054507b3a4c0078f367c23442db1b74d29e01fd092d455d58753",
-    "patches.py": "545b7e903f621a04288b1fd74dfd7e64f1f42a3f4cfebab0c73d41cf3bc3af74",
-    "patches/gles.rs.sed": "f092fe5f9c6dd9b893b4d691ed187b4b5a1f1ef43dc75fef0c896addd9007ccb",
+    "patches.py": "ce03954a4a0307975d7c563fc22de3280390ac8b0545da449852e3b33e559400",
+    "patches/gles.rs.sed": "e4e05152fde4aee401578c5af942be520f5f1ae27ddda1923afb954978dfc6cf",
     "patches/lib.rs.sed": "a95f270b1f407136235072d28e0c61128bd46497e782c575bcec485c2a9259e6",
     "patches/reference.rs.sed": "1c7edf67fa075aa7a750a4205c0477620a084b2ddfd08bad358bfe102e50b953",
-    "scripts/link-player.sh": "09f8d835d75382aa4ecdccd432c3a9a424d4a1f526998c46ca4fe78a3dac8e6e",
-    "scripts/patch_project.py": "82b88f5a33b06bd02a662b33c27fda35380caaf3bcc79c366d5c1fd3c3f6d314",
-    "scripts/transform.sh": "c6a6a07968d0bdd25958f74c4ce3b580bcc1515cdd22fd0f6be786dff0ffad3c",
-    "scripts/verify-engine.py": "a9a67c1b2ab9843333c7829334c862a5241bad1017544cfca36a98269766e6a0"
+    "scripts/link-player.sh": "387f012d34fd28c5f3313fb8ef4af7561fb35813473ef57a8f1dc2ee27185139",
+    "scripts/patch_project.py": "5a2766817f8274bc15a72444135221f7f6692df403003235106c82dd4e1d68b9",
+    "scripts/transform.sh": "f905edb5c38585c9e11b3b3d1331f25251aa23c5133d713e4993c811610edf6a",
+    "scripts/verify-engine.py": "95ec81e27415664017423620db019c11b55fc729a272d26080bb515d18a15f72",
+    "scripts/rust_checks.py": "9a870f6c65f758884d349d7c14f6f89868487ccb02d0ca743f63176c87c74aaa",
+    "scripts/shaders.py": "fbc53cfe2442f22c73780489261ae7f733aaae7adc37ee6454c9932d5831d6e3",
+    "scripts/inputs.py": "b4c27b7d897d1b04f09253abd0f54033faf14fa09f39af24af16d3f6fd22f8b5",
+    "scripts/build-engine.sh": "5589666a15adf1cf61214bb2013d6e7298b9b9fa7daebcf4f06004fe88302273",
+    "scripts/quality.py": "c22645974e98655a9c76db80eba7b03363b291e3973f5bacf66f55255c30f5c2"
   },
   "release": {
     "render/flow_shader.h": "25c32dedc3355aebd4f6c78243d2a131f4c518df25bc2711fdc127b8f4057471"
@@ -287,16 +345,53 @@
     "apple-codesign": "0.29.0",
     "build-tools": "37.0.0",
     "go": "1.27.5",
-    "jdk": "25.0.4.1",
+    "jdk": "25.0.5.1",
     "ndk": "30.0.16248370",
     "platform": "37.2",
     "python": "3.15.3",
     "rust": "1.100.1",
-    "xcode": "27.2"
+    "xcode": "27.3",
+    "shellcheck": "0.11.0",
+    "glslang": "16.7.0",
+    "staticcheck": "2026.2.2",
+    "mypy": "2.4.1",
+    "xcodeBuild": "27C47"
   },
   "resolved_patches": {
-    "gles.rs": "f092fe5f9c6dd9b893b4d691ed187b4b5a1f1ef43dc75fef0c896addd9007ccb",
+    "gles.rs": "e4e05152fde4aee401578c5af942be520f5f1ae27ddda1923afb954978dfc6cf",
     "lib.rs": "a95f270b1f407136235072d28e0c61128bd46497e782c575bcec485c2a9259e6",
     "reference.rs": "1c7edf67fa075aa7a750a4205c0477620a084b2ddfd08bad358bfe102e50b953"
+  },
+  "analyzers": {
+    "shellcheck": "61c17246d69f012cd458ae82f244c46023dac75d1b69733ca1cc7d28fb270fd7",
+    "staticcheck": "de96a75c05f1074441ebb67cc9776ed21cf0b82f51801d04b003a949eb43d046",
+    "glslang": "82d11011f03358178e084e71dee0868841945e93ed1bf18eb1210a3036ade04d",
+    "cargo-clippy": "89f22e83b7530e161335f56c324c58f923a94cec3bda4b55526bb8d1a4ccd104",
+    "clippy-driver": "47a64d7aebc87cabc5b0547d7eb84a8e201120a37cf405e24b6682637a314127"
+  },
+  "unsafeReviews": {
+    "gles.rs": {
+      "sha256": "9f6511c7e8056c707800eee7149cd91c84562362fc9f95228e00a5c7a5b2331e",
+      "reason": "Unique C exports match flow.h. The caller supplies a live Warp and a matching callback. It copies job buffers synchronously before their owners drop."
+    },
+    "reference.rs": {
+      "sha256": "6b02833d83950c72f22677aff4f5e051ba9372cc0e490f4be6c6ca0856b2a55c",
+      "reason": "The engine holds both source frames and core for this call. Copy creates the writable output before timing is transferred."
+    }
+  },
+  "hostFiles": {
+    "android-37.2/android.jar": "2507cf762abe2171a8cb3c289837fc71f2e66e598f396f1cc10bb7dc10020329",
+    "go/bin/go": "36596af896fb5cf4601a7a061e2df0df2a9367179692a0bf11a230908ffbf972",
+    "bin/rcodesign": "6c4623db45f1d89af439a2ce42fd65798ef56aaaa3e4ced48879be05f750aacb",
+    "android-37.0/aapt2": "13a206c0b022ba3b92f21b6f142f3a4b2d0f3bb1ac0bddfa820ee2c6b00c4c99",
+    "android-37.0/d8": "b773a721be3d4988dea9660815a9e441b76100e5b0f5c72b5893cfadadc76c6f",
+    "android-37.0/apksigner": "b47549e373b895ce6ca620d0c7887e674d9615ffa837a86ac601dcfd04adb0f0",
+    "android-37.0/zipalign": "6d99a9d16c7116850414910b04cffd5ba3aaff86db7a6346179d678abe6d25d1",
+    "android-37.0/lib/d8.jar": "a26ee56252adcff6752c379ae255a0ad538ebec60189e078ec6855487107637d",
+    "android-37.0/lib/apksigner.jar": "2defad215d7ff52968a409cde528cdaef7918b115e276b8e3378ca7a178e4180"
+  },
+  "javaFiles": {
+    "javac": "e955df2c3c8020e5b749d6e0902a993456209350e2e0e6aa7bfc99ee1f8fac07",
+    "java": "57dbc4f39f50929ae0f5cf0e6790ad1ce0e8e66901126d9f0da53e34053a3848"
   }
 }

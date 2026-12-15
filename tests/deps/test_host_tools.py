@@ -14,7 +14,7 @@ CACHE = Path(os.environ.get("FLOW_CACHE", BUILD / "archives"))
 
 
 class HostTools(unittest.TestCase):
-    def setUp(self):
+    def setUp(self) -> None:
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         home = Path(temp.name)
@@ -30,10 +30,10 @@ class HostTools(unittest.TestCase):
             if name != "rcodesign":
                 shutil.copyfile(CACHE / name, self.cache / name)
         (self.project / "scripts/fetch.sh").write_text(
-            'set -eu\nfor tool in go aapt2 d8 apksigner zipalign rcodesign; do command -v "$tool"; done\n'
+            'set -euo pipefail\nfor tool in go aapt2 d8 apksigner zipalign rcodesign; do command -v "$tool"; done\n'
             'echo "$ANDROID_JAR"\necho "$GOROOT"\necho "$GOTOOLCHAIN"\nexit 47\n')
 
-    def attempt(self, **env):
+    def attempt(self, **env: str) -> subprocess.CompletedProcess[str]:
         values = {**os.environ, "FLOW_CACHE": str(self.cache), "PATH": str(self.fake) + os.pathsep + os.environ["PATH"]}
         for key in ("FLOW_STORE", "FLOW_PASSWORD", "FLOW_MAC_STORE", "FLOW_MAC_PASSWORD",
                     "FLOW_ANDROID_SHA256", "FLOW_MAC_SHA256"):
@@ -42,31 +42,31 @@ class HostTools(unittest.TestCase):
         return subprocess.run(["bash", "scripts/release.sh", self.out], cwd=self.project, env=values,
                               text=True, capture_output=True, timeout=60)
 
-    def rejected(self, result, item):
+    def rejected(self, result: subprocess.CompletedProcess[str], item: str) -> None:
         self.assertNotIn(result.returncode, (0, 47), item)
         self.assertIn(item, result.stderr)
 
-    def test_bad_go_archive(self):
+    def test_bad_go_archive(self) -> None:
         self.corrupt("go-darwin-arm64.tar.gz")
 
-    def test_bad_build_tools(self):
+    def test_bad_build_tools(self) -> None:
         self.corrupt("build-tools_r37_macosx.zip")
 
-    def test_bad_platform(self):
+    def test_bad_platform(self) -> None:
         self.corrupt("platform-37.2_r02.zip")
 
-    def corrupt(self, name):
+    def corrupt(self, name: str) -> None:
         target = self.cache / name
         target.unlink()
         target.write_bytes(b"partial")
         self.rejected(self.attempt(), name)
 
-    def test_wrong_jar(self):
+    def test_wrong_jar(self) -> None:
         jar = self.fake / "android.jar"
         jar.write_bytes(b"substitution")
         self.rejected(self.attempt(ANDROID_JAR=str(jar)), "android.jar")
 
-    def test_shadow_tools(self):
+    def test_shadow_tools(self) -> None:
         for name in ("go", "aapt2", "d8", "zipalign", "apksigner", "rcodesign"):
             with self.subTest(tool=name):
                 fake = self.fake / name
@@ -78,7 +78,7 @@ class HostTools(unittest.TestCase):
                 if self.out.exists():
                     shutil.rmtree(self.out)
 
-    def test_fresh_tool_paths(self):
+    def test_fresh_tool_paths(self) -> None:
         result = self.attempt(ANDROID_JAR="", GOROOT=str(self.fake), GOTOOLCHAIN="auto")
         self.assertEqual(result.returncode, 47, result.stderr)
         lines = result.stdout.splitlines()

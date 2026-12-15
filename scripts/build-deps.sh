@@ -1,4 +1,5 @@
-set -eu
+set -euo pipefail
+export PYTHONWARNINGS=error
 . "$(dirname "$0")/native-env.sh" "$1"
 src="$out/src"
 build="$out/native"
@@ -17,8 +18,10 @@ ninja -C "$build/pkgconf" -j "$jobs" install
     cd "$build/openssl"
     perl "$src/openssl/Configure" android-arm -D__ANDROID_API__=34 -fPIC no-shared no-tests no-apps \
         no-module no-dso no-docs --prefix=/prefix --libdir=lib
-    make -j"$jobs" build_libs
-    make install_dev DESTDIR="$out"
+    grep -Fx 'CPPFLAGS=-D__ANDROID_API__=34' Makefile >/dev/null
+    grep -Fx 'CC=$(CROSS_COMPILE)armv7a-linux-androideabi34-clang' Makefile >/dev/null
+    make -j"$jobs" CPPFLAGS= build_libs
+    make CPPFLAGS= install_dev DESTDIR="$out"
     relocate_metadata
 )
 
@@ -82,8 +85,9 @@ build_library ass -Drequire-system-font-provider=false
 build_library placebo -Ddemos=false
 build_library mpv -Dcplayer=false -Dlibmpv=true -Dgl=disabled -Dgpl=false -Daudiotrack=enabled -Daaudio=enabled -Diconv=enabled -Dbuild-date=false
 
+pkgconf --libs --static mpv > "$build/mpv.libs"
 "$target-clang++" -shared -static-libstdc++ -Wl,-soname,libmpv.so -Wl,--no-undefined -Wl,-Bsymbolic \
     -Wl,-z,max-page-size=16384 -Wl,--whole-archive "$prefix/lib/libmpv.a" -Wl,--no-whole-archive \
-    -Wl,--start-group $(pkgconf --libs --static mpv) -Wl,--end-group -laaudio -llog -ldl -o "$out/stock/libmpv.so"
+    -Wl,--start-group @"$build/mpv.libs" -Wl,--end-group -laaudio -llog -ldl -o "$out/stock/libmpv.so"
 llvm-strip --strip-unneeded "$out/stock/libmpv.so"
 cp "$out/stock/libmpv.so" "$out/dist/"

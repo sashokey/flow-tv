@@ -3,9 +3,28 @@ import hashlib
 import json
 import struct
 import sys
+from collections.abc import Iterator
+from typing import TypedDict
 
 
-def validate(run, expected, digest, provenance):
+class Provenance(TypedDict):
+    apk: str
+    sender: str
+    source: str
+    id: str
+    generation: int
+
+
+class Measurement(Provenance):
+    observed: list[int]
+    counters: dict[str, int]
+    display: list[list[int]]
+    pairs: list[list[int]]
+    pixels: list[list[int]]
+    case: str
+
+
+def validate(run: Measurement, expected: list[int], digest: str, provenance: Provenance) -> dict[str, float]:
     for key in ("apk", "sender", "source", "generation", "id"):
         if key not in provenance or run.get(key) != provenance[key]:
             raise ValueError(key)
@@ -42,7 +61,7 @@ def validate(run, expected, digest, provenance):
                 hz=(len(frames)-1)/seconds,displayed=len(frames))
 
 
-def runs(folder):
+def runs(folder: Path) -> Iterator[Measurement]:
     files = sorted(folder.glob("*.run.json"))
     if not files: raise ValueError("no measurements")
     for path in files:

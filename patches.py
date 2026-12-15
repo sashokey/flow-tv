@@ -11,6 +11,12 @@ import sys
 import tarfile
 import tempfile
 from urllib.request import urlopen
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from inputs import Editor, Lock
+
+type Files = dict[str, bytes]
 
 
 sys.dont_write_bytecode = True
@@ -25,15 +31,15 @@ STEPS = {
 }
 
 
-def options():
+def options() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Edit OpenSVPFlow sources without editing sed by hand.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="\n".join(f"  {name:10} {help_text}" for name, help_text in STEPS.items()) +
-        "\n\n  python3 patches.py prepare\n"
+        "\n\n  python3 -Werror patches.py prepare\n"
         "  Edit the source files in the printed engine directory.\n"
-        "  python3 patches.py diff\n  python3 patches.py generate\n"
-        "  python3 patches.py verify\n"
+        "  python3 -Werror patches.py diff\n  python3 -Werror patches.py generate\n"
+        "  python3 -Werror patches.py verify\n"
         "  Review patches and dependencies.lock in Git. Keep the workspace private.\n"
         "  For another workspace specify a new --work path on every command.\n"
         "  Keep generated build artifacts outside engine/. Never edit .sed files by hand.\n"
@@ -51,16 +57,16 @@ def options():
     return args
 
 
-def digest(data):
+def digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def require(condition, reason):
+def require(condition: object, reason: str) -> None:
     if not condition:
         raise ValueError(reason)
 
 
-def external(path):
+def external(path: Path) -> Path:
     require(not path.is_symlink(), f"Unexpected link: {path}")
     path = path.absolute().resolve()
     for parent in (path, *path.parents):
@@ -69,7 +75,7 @@ def external(path):
     return path
 
 
-def sources(tree):
+def sources(tree: Path) -> Files:
     require(tree.is_dir() and not tree.is_symlink(), f"Invalid source tree: {tree}")
     files = {}
     for path in sorted(tree.rglob("*")):
@@ -81,18 +87,18 @@ def sources(tree):
     return files
 
 
-def changes(before, after):
+def changes(before: Files, after: Files) -> list[str]:
     return sorted(k for k in before.keys() | after.keys() if before.get(k) != after.get(k))
 
 
-def show_diff(before, after):
+def show_diff(before: Files, after: Files) -> None:
     for name in changes(before, after):
         old = before.get(name, b"").decode().splitlines(keepends=True)
         new = after.get(name, b"").decode().splitlines(keepends=True)
         sys.stdout.writelines(difflib.unified_diff(old, new, "a/" + name, "b/" + name))
 
 
-def get_archive(lock, cache, command):
+def get_archive(lock: Lock, cache: Path, command: str) -> Path:
     commit = lock["editor"]["commit"]
     pin = lock["archive"] if "archive" in lock else lock["archives"]["osvp"]
     require(re.fullmatch("[a-f0-9]{40}", commit) and lock.get("commit", commit) == commit,
@@ -115,7 +121,7 @@ def get_archive(lock, cache, command):
     return path
 
 
-def check_literals(inputs, scripts):
+def check_literals(inputs: Files, scripts: Files) -> None:
     upstream = set()
     for data in inputs.values():
         for line in data.splitlines():
@@ -128,7 +134,7 @@ def check_literals(inputs, scripts):
             require(literal not in upstream, f"Copied source line in {name} at {number}")
 
 
-def prepare(work, tree, fingerprint):
+def prepare(work: Path, tree: Path, fingerprint: str) -> None:
     require(not work.exists(), f"Workspace exists: {work}. Use status or a different --work.")
     work.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=work.parent) as temp:
@@ -143,10 +149,10 @@ def prepare(work, tree, fingerprint):
 REFERENCE = re.compile(r"@\{([^:}]+):(\d+)(?::(\d+):(\d+))?\}")
 
 
-def expand(script, inputs):
+def expand(script: bytes, inputs: Files) -> bytes:
     lines = {k: v.decode().splitlines() for k, v in inputs.items()}
 
-    def resolve(match):
+    def resolve(match: re.Match[str]) -> str:
         name, number, start, end = match.groups()
         require(name in lines and 1 <= int(number) <= len(lines[name]), "Invalid source line")
         raw = lines[name][int(number) - 1]
@@ -161,9 +167,9 @@ def expand(script, inputs):
 
 
 class References:
-    def __init__(self, inputs):
-        self.rows = {}
-        self.samples = {}
+    def __init__(self, inputs: Files) -> None:
+        self.rows: dict[str, tuple[str, int]] = {}
+        self.samples: dict[str, list[tuple[tuple[str, int], str, int]]] = {}
         for path, data in sorted(inputs.items()):
             for line, text in enumerate(data.decode().splitlines(), 1):
                 key = (path, line)
@@ -173,7 +179,7 @@ class References:
                     if sample.strip():
                         self.samples.setdefault(sample, []).append((key, text, pos))
 
-    def longest(self, text):
+    def longest(self, text: str) -> tuple[int, int, str]:
         best = (0, 0, "")
         for i in range(len(text) - 7):
             for (name, line), raw, pos in self.samples.get(text[i:i + 8], ()):
@@ -192,7 +198,7 @@ class References:
                         return best
         return best
 
-    def encode(self, text):
+    def encode(self, text: str) -> str:
         plain = text.strip()
         if len(plain) >= 4 and plain in self.rows:
             name, number = self.rows[plain]
@@ -203,7 +209,7 @@ class References:
         return self.encode(text[:start]) + ref + self.encode(text[start + size:])
 
 
-def make_patch(before, after, refs):
+def make_patch(before: bytes | None, after: bytes, refs: References) -> bytes:
     require(after and after.endswith(b"\n") and b"\r" not in after and b"\0" not in after,
             "Expected nonempty UTF-8 source with LF and final newline")
     require(b"@{" not in after, "Reserved patch expression in edited source")
@@ -223,7 +229,7 @@ def make_patch(before, after, refs):
     return "".join(result).encode()
 
 
-def stage(root, folder, config):
+def stage(root: Path, folder: Path, config: Editor) -> None:
     folder.mkdir()
     for name in config["support"]:
         require(name in ("scripts", "opensvpflow", "patches"), f"Unexpected support folder: {name}")
@@ -235,7 +241,7 @@ def stage(root, folder, config):
     shutil.copyfile(root / "patches.py", folder / "patches.py")
 
 
-def publish(path, data):
+def publish(path: Path, data: bytes | None) -> None:
     if data is None:
         path.unlink()
         return
@@ -246,8 +252,8 @@ def publish(path, data):
         part.replace(path)
 
 
-def save(updates):
-    backups = {}
+def save(updates: dict[Path, bytes | None]) -> None:
+    backups: dict[Path, bytes | None] = {}
     try:
         for path, data in updates.items():
             require(not path.is_symlink(), f"Unexpected link: {path}")
@@ -260,12 +266,14 @@ def save(updates):
         raise
 
 
-def generate(project, work, snapshot, archive, base, original, after, pending):
+def generate(work: Path, snapshot: tuple[bytes, Files], archive: Path, base: Path, original: Path, after: Files, pending: list[str]) -> None:
+    import patch_project as project
+
     if not pending:
         print("No changes.")
         return
     start, current = snapshot
-    lock = json.loads(start)
+    lock: Lock = json.loads(start)
     config = lock["editor"]
     draft = base / "candidate"
     stage(ROOT, draft, config)
@@ -295,14 +303,14 @@ def generate(project, work, snapshot, archive, base, original, after, pending):
     print("Verified and saved:", *pending, sep="\n")
 
 
-def main():
+def main() -> None:
     args = options()
     base = Path.home() / ".cache" / "opensvpflow-patches"
     work = external(args.work or base / digest(os.fsencode(ROOT))[:16])
     cache = external(args.cache or base / "downloads")
     require(cache != work and work not in cache.parents, "Choose a cache outside the workspace")
     data = (ROOT / LOCK).read_bytes()
-    lock = json.loads(data)
+    lock: Lock = json.loads(data)
     config = lock["editor"]
     fingerprint = digest(data)
     if args.command in ("status", "prepare"):
@@ -314,7 +322,7 @@ def main():
     if args.command == "status":
         print("Edit:", work / "engine")
         if not work.exists():
-            print("Run python3 patches.py prepare")
+            print("Run python3 -Werror patches.py prepare")
             return
     if work.exists():
         require(args.command != "prepare", "Workspace already exists. Use status or another --work.")
@@ -322,7 +330,7 @@ def main():
         require(not state.is_symlink() and state.is_file() and state.read_text() == fingerprint,
                 "Workspace does not match dependencies.lock. Preserve edits and prepare a new --work.")
     else:
-        require(args.command in ("prepare", "verify"), "Run python3 patches.py prepare first")
+        require(args.command in ("prepare", "verify"), "Run python3 -Werror patches.py prepare first")
     snapshot = data, sources(ROOT / "patches")
     archive = get_archive(lock, cache, args.command)
     sys.path.insert(0, str(ROOT / "scripts"))
@@ -345,7 +353,7 @@ def main():
             require(not pending, "Unrecorded edits: " + ", ".join(pending))
             print(f"Verified {len(before)} files at {config['commit']}")
         elif args.command == "generate":
-            generate(patch_project, work, snapshot, archive, base, original, after, pending)
+            generate(work, snapshot, archive, base, original, after, pending)
 
 
 if __name__ == "__main__":

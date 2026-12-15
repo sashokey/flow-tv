@@ -23,7 +23,7 @@ type movies struct {
 	launch  func(context.Context, *os.File, os.FileInfo) error
 }
 
-var invalidFile = errors.New("source_invalid")
+var errInvalidFile = errors.New("source_invalid")
 
 func (m *movies) stop() {
 	m.mu.Lock()
@@ -38,17 +38,17 @@ func (m *movies) OpenMovie(ctx context.Context, u *url.URL) error {
 		return err
 	}
 	if u == nil || u.Scheme != "file" || u.Host != "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || !filepath.IsAbs(u.Path) {
-		return invalidFile
+		return errInvalidFile
 	}
 	f, e := os.OpenFile(u.Path, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0)
 	if e != nil {
-		return invalidFile
+		return errInvalidFile
 	}
 	info, e := f.Stat()
 	var fs syscall.Statfs_t
 	if e != nil || !info.Mode().IsRegular() || syscall.Fstatfs(int(f.Fd()), &fs) != nil || fs.Flags&platform.LocalMount == 0 {
 		f.Close()
-		return invalidFile
+		return errInvalidFile
 	}
 	m.mu.Lock()
 	if m.cancel != nil {
@@ -72,7 +72,7 @@ func (m *movies) OpenMovie(ctx context.Context, u *url.URL) error {
 		if !unchanged(f, info) {
 			cancel()
 			f.Close()
-			return invalidFile
+			return errInvalidFile
 		}
 		err := m.launch(current, f, info)
 		if err != nil {
@@ -122,7 +122,7 @@ func (m *movies) send(ctx context.Context, c *remote.Controller, file *os.File, 
 	defer control.Close()
 	session, e := offer.Start(ctx, file, control, key, initial)
 	if e != nil {
-		return invalidFile
+		return errInvalidFile
 	}
 	if e = m.publish(ctx, session, control); e != nil {
 		session.Close()

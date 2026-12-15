@@ -5,19 +5,21 @@ import plistlib
 import re
 import xml.etree.ElementTree as ET
 
+type Catalog = dict[str, str | dict[str, str]]
+
 ROOT = Path(__file__).resolve().parents[1]
 LANGUAGES = "en zh-Hans hi es fr bn pt id ru de ja".split()
 ANDROID = {"en": "values", "zh-Hans": "values-b+zh+Hans", "id": "values-in"}
 FIELDS = {"paired_with": "%1$s", "devices_found": "%1$d"}
 
 
-def resolve(tag):
+def resolve(tag: str) -> str:
     language = tag.lower().replace("_", "-").split("-")[0]
     mapped = {"in": "id", "zh": "zh-Hans"}.get(language, language)
     return mapped if mapped in LANGUAGES else "en"
 
 
-def quantities(tag):
+def quantities(tag: str) -> set[str]:
     if tag == "ru":
         return {"one", "few", "many", "other"}
     if tag in {"zh-Hans", "id", "ja"}:
@@ -25,7 +27,7 @@ def quantities(tag):
     return {"one", "other"}
 
 
-def validate_text(key, value):
+def validate_text(key: str, value: object) -> None:
     if not isinstance(value, str) or not value.strip() or value == key:
         raise ValueError(key)
     if value.upper() in {"TODO", "TBD"} or "\ufffd" in value:
@@ -37,7 +39,7 @@ def validate_text(key, value):
         raise ValueError(key)
 
 
-def validate(catalogs):
+def validate(catalogs: dict[str, Catalog]) -> None:
     if set(catalogs) != set(LANGUAGES):
         raise ValueError("languages")
     english = catalogs["en"]
@@ -58,7 +60,7 @@ def validate(catalogs):
                 validate_text(key, value)
 
 
-def inline_copy(source):
+def inline_copy(source: str) -> bool:
     patterns = [
         r'Toast\.makeText\([^,]*,\s*"',
         r'(?:setText|setTitle|setHint|setContentDescription|setMessage|setAccessibilityLabel)\s*[(\:]\s*@?"',
@@ -69,17 +71,17 @@ def inline_copy(source):
     return any(re.search(pattern, source) for pattern in patterns)
 
 
-def audit(root):
+def audit(root: Path) -> list[str]:
     paths = (path for tree in ["mac", "android"] for path in (root / tree).rglob("*")
              if "tests" not in path.parts and path.suffix in {".m", ".java", ".go", ".plist", ".xml", ".cpp", ".h"})
     return sorted(str(p.relative_to(root)) for p in paths if inline_copy(p.read_text()))
 
 
-def android_text(value):
+def android_text(value: str) -> str:
     return value.replace("\\", "\\\\").replace("'", "\\'").replace('"', '\\"')
 
 
-def android(out, tag, catalog):
+def android(out: Path, tag: str, catalog: Catalog) -> None:
     folder = out / "android/res" / ANDROID.get(tag, "values-" + tag)
     folder.mkdir(parents=True, exist_ok=True)
     root = ET.Element("resources")
@@ -94,24 +96,28 @@ def android(out, tag, catalog):
     ET.ElementTree(root).write(folder / "strings.xml", encoding="utf-8", xml_declaration=True)
 
 
-def apple(out, tag, catalog, target):
+def apple(out: Path, tag: str, catalog: Catalog, target: str) -> None:
     folder = out / "mac" / target / (tag + ".lproj")
     folder.mkdir(parents=True, exist_ok=True)
     strings = {key: value.replace("%1$s", "%1$@") for key, value in catalog.items() if isinstance(value, str)}
     title = strings["app_name" if target == "app" else "finder_play_on_tv"]
     info = dict(CFBundleDisplayName=title, CFBundleName=title,
                 NSLocalNetworkUsageDescription=strings["local_network_usage"])
-    plurals = {"devices_found": {
+    forms = catalog["devices_found"]
+    if not isinstance(forms, dict):
+        raise ValueError("devices_found")
+    plurals: dict[str, object] = {"devices_found": {
         "NSStringLocalizedFormatKey": "%#@count@",
         "count": {"NSStringFormatSpecTypeKey": "NSStringPluralRuleType",
-                  "NSStringFormatValueTypeKey": "d", **catalog["devices_found"]}}}
-    for name, data in [("InfoPlist.strings", info), ("Localizable.strings", strings),
-                       ("Localizable.stringsdict", plurals)]:
+                  "NSStringFormatValueTypeKey": "d", **forms}}}
+    resources: list[tuple[str, dict[str, object] | dict[str, str]]] = [("InfoPlist.strings", info), ("Localizable.strings", strings),
+                       ("Localizable.stringsdict", plurals)]
+    for name, data in resources:
         (folder / name).write_bytes(plistlib.dumps(data, fmt=plistlib.FMT_BINARY))
 
 
-def generate(out):
-    catalogs = {p.stem: json.loads(p.read_bytes()) for p in (ROOT / "locales").glob("*.json")}
+def generate(out: Path) -> None:
+    catalogs: dict[str, Catalog] = {p.stem: json.loads(p.read_bytes()) for p in (ROOT / "locales").glob("*.json")}
     validate(catalogs)
     unkeyed = audit(ROOT)
     if unkeyed:

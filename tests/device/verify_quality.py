@@ -1,10 +1,10 @@
 from pathlib import Path
 import sys
 
-from verify_timeline import runs
+from verify_timeline import Measurement, runs
 
 
-def validate(run):
+def validate(run: Measurement) -> dict[str, int]:
     pixels = run["pixels"]
     if len(pixels) != 604: raise ValueError("proof count")
     strong = 0

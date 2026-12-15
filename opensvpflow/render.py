@@ -4,7 +4,7 @@ from generate import generate_shader
 
 folder = Path(sys.argv[1])
 rows = generate_shader(folder / "src/osvp/crates/svpflow2/src").splitlines()
-def part(start, end):
+def part(start: int, end: int) -> list[str]:
     return rows[start-1:end]
 
 lines = (part(1,7) + part(11,11) + part(13,16) + part(19,24) +

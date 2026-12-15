@@ -15,23 +15,23 @@ ACTION = APP / "Contents/PlugIns/Play.appex"
 APK = OUT / "FlowTV.apk"
 
 
-def execute(*command):
+def execute(*command: str | Path) -> bytes:
     result = subprocess.run(command,stdout=subprocess.PIPE,stderr=subprocess.PIPE,check=True)
     return result.stdout
 
 
-def check_version(info):
-    if (info["CFBundleVersion"],info["CFBundleShortVersionString"]) != ("1.6.1","1.6.1"):
+def check_version(info: dict[str, str]) -> None:
+    if (info["CFBundleVersion"],info["CFBundleShortVersionString"]) != ("1.7.1","1.7.1"):
         raise ValueError("version")
 
 
-def check_identity(actual,expected):
+def check_identity(actual: str, expected: str) -> None:
     if not expected or actual.lower() != expected.lower():
         raise ValueError("identity")
 
 
 class Packages(unittest.TestCase):
-    def test_signed_app(self):
+    def test_signed_app(self) -> None:
         for bundle in (APP, ACTION):
             self.assertTrue(bundle.is_dir())
             check_version(plistlib.loads((bundle/"Contents/Info.plist").read_bytes()))
@@ -53,14 +53,15 @@ class Packages(unittest.TestCase):
         self.assertEqual(flags,{"com.apple.security.app-sandbox":True,
             "com.apple.security.files.user-selected.read-only":True})
 
-    def test_signed_apk(self):
+    def test_signed_apk(self) -> None:
         self.assertTrue(APK.is_file())
         result = execute("apksigner","verify","--verbose","--print-certs",APK).decode()
         digest = re.search("certificate SHA-256 digest: ([0-9a-f]{64})", result)
-        self.assertIsNotNone(digest)
+        if digest is None:
+            self.fail("Missing signing certificate digest")
         check_identity(digest[1], os.environ["FLOW_ANDROID_SHA256"])
         data = execute("aapt2","dump","badging",APK).decode()
-        self.assertIn("name='local.flowtv.player' versionCode='10201' versionName='1.2.1'",data)
+        self.assertIn("name='local.flowtv.player' versionCode='10301' versionName='1.3.1'",data)
         self.assertNotIn("application-debuggable",data)
         self.assertIn("leanback-launchable-activity:",data)
         with zipfile.ZipFile(APK) as archive:
@@ -68,11 +69,11 @@ class Packages(unittest.TestCase):
                 self.assertFalse(marker in archive.read("classes.dex"))
             self.assertTrue(archive.testzip() is None)
 
-    def test_negative_packages(self):
+    def test_negative_packages(self) -> None:
         with self.assertRaises(ValueError):
             check_identity("0"*64,"1"*64)
         with self.assertRaises(ValueError):
-            check_version(dict(CFBundleVersion="1.1.1",CFBundleShortVersionString="1.6.1"))
+            check_version(dict(CFBundleVersion="1.1.1",CFBundleShortVersionString="1.7.1"))
 
 
 if __name__ == "__main__":

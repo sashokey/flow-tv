@@ -10,11 +10,51 @@ import sys
 import tempfile
 import zipfile
 
+from typing import NotRequired, TypedDict
+
+
+class Archive(TypedDict):
+    file: str
+    url: str
+    sha256: str
+
+
+class Editor(TypedDict):
+    project: str
+    commit: str
+    support: list[str]
+    editable: list[str]
+
+
+class Lock(TypedDict):
+    editor: Editor
+    archives: dict[str, Archive]
+    archiveLinks: dict[str, dict[str, str]]
+    archive: NotRequired[Archive]
+    commit: NotRequired[str]
+    sources: list[str]
+    tools: dict[str, str]
+    toolHashes: dict[str, str]
+    hostFiles: dict[str, str]
+    javaFiles: dict[str, str]
+    unsafeReviews: dict[str, dict[str, str]]
+    analyzers: dict[str, str]
+    inputs: dict[str, str]
+    generated: dict[str, str]
+    materials: dict[str, str]
+    patchOutputs: dict[str, str]
+    patchTools: dict[str, str]
+    resolved_patches: dict[str, str]
+    release: dict[str, str]
+    cargo: str
+    crates: dict[str, str]
+
+
 ROOT = Path(__file__).resolve().parents[1]
-LOCK = json.loads((ROOT / "dependencies.lock").read_bytes())
+LOCK: Lock = json.loads((ROOT / "dependencies.lock").read_bytes())
 
 
-def check(file, expected):
+def check(file: Path, expected: str) -> None:
     if file.is_symlink() or not file.is_file():
         raise ValueError(file.name)
     checksum = hashlib.sha256()
@@ -26,7 +66,7 @@ def check(file, expected):
         raise ValueError((file.name, actual))
 
 
-def archive(cache, item):
+def archive(cache: Path, item: Archive) -> Path:
     target = cache / item["file"]
     if not target.exists():
         with tempfile.TemporaryDirectory(dir=cache) as tmp:
@@ -39,12 +79,12 @@ def archive(cache, item):
     return target
 
 
-def safe_member(path):
+def safe_member(path: Path) -> None:
     if path.is_absolute() or ".." in path.parts or not path.parts:
         raise ValueError(str(path))
 
 
-def validate_links(src, links, members):
+def validate_links(src: Path, links: dict[str, str], members: set[Path]) -> None:
     if links != LOCK["archiveLinks"].get(src.name, {}):
         raise ValueError(src.name)
     for name, target in links.items():
@@ -54,7 +94,7 @@ def validate_links(src, links, members):
             raise ValueError(name)
 
 
-def inspect_tar(src):
+def inspect_tar(src: Path) -> None:
     links, paths, roots = {}, set(), set()
     with tarfile.open(src) as archive:
         for entry in archive:
@@ -76,7 +116,7 @@ def inspect_tar(src):
     validate_links(src, links, paths)
 
 
-def inspect_zip(src):
+def inspect_zip(src: Path) -> None:
     links, paths = {}, set()
     with zipfile.ZipFile(src) as archive:
         for entry in archive.infolist():
@@ -90,21 +130,21 @@ def inspect_zip(src):
     validate_links(src, links, paths)
 
 
-def unzip(src, dest):
+def unzip(src: Path, dest: Path) -> None:
     inspect_zip(src)
     subprocess.run(["/usr/bin/unzip", "-q", src, "-d", dest], check=True)
 
 
-def unpack(src, dest):
+def unpack(src: Path, dest: Path) -> None:
     inspect_tar(src)
     dest.mkdir(parents=True)
     subprocess.run(["/usr/bin/tar", "-xf", src, "--strip-components=1", "-C", dest], check=True)
 
 
-def provision(files, tools):
+def provision(files: dict[str, Path], tools: Path) -> None:
     tools.mkdir()
     unzip(files["ndk"], tools)
-    for name in ["rustc", "cargo", "rust-std", "rust-std-arm"]:
+    for name in ["rustc", "cargo", "rust-std", "rust-std-arm", "clippy"]:
         with tempfile.TemporaryDirectory(dir=tools) as tmp:
             installer = Path(tmp) / name
             unpack(files[name], installer)
@@ -121,11 +161,11 @@ def provision(files, tools):
         ninja.write_bytes(wheel.read(binary))
         ninja.chmod(0o755)
     launcher = tools / "bin/meson"
-    launcher.write_text('#!/bin/sh\nexec python3 -B -m mesonbuild.mesonmain "$@"\n')
+    launcher.write_text('#!/bin/sh\nexec python3 -B -Werror -m mesonbuild.mesonmain "$@"\n')
     launcher.chmod(0o755)
 
 
-def main(out):
+def main(out: Path) -> None:
     if out == ROOT or ROOT in out.parents:
         raise ValueError("out")
     cache = Path(os.environ.get("FLOW_CACHE", out / "archives")).resolve()
@@ -134,7 +174,9 @@ def main(out):
     for name in LOCK["sources"]:
         unpack(files[name], out / "src" / name)
     check(out / "src/osvp/Cargo.lock", LOCK["cargo"])
+    from quality import install
     provision(files, out / "tools")
+    install(files, out / "tools")
 
 
 if __name__ == "__main__":

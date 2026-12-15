@@ -26,28 +26,28 @@ FILES = {
 MODULE = Path("crates/svpflow2/src")
 
 
-def copy_verified(src, dest, expected):
+def copy_verified(src: Path, dest: Path, expected: str) -> None:
     check(src, expected)
     dest.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(src, dest)
     check(dest, expected)
 
 
-def material(out, relative, dest):
+def material(out: Path, relative: str, dest: Path) -> None:
     copy_verified(out / relative, dest, LOCK["materials"][relative])
 
 
-def runtime_files(out, folder, prefix):
+def runtime_files(out: Path, folder: Path, prefix: str) -> None:
     for path in LOCK["materials"]:
         if path.startswith(prefix):
             material(out, path, folder / path.removeprefix(prefix))
 
 
-def mac(out, resources):
+def mac(out: Path, resources: Path) -> None:
     runtime_files(out, resources / "notices/go", "host/go/")
 
 
-def cargo(out, notices, relink):
+def cargo(out: Path, notices: Path, relink: Path) -> None:
     lock = out / "src/osvp/Cargo.lock"
     check(lock, LOCK["cargo"])
     crates = tomllib.loads(lock.read_text())["package"]
@@ -64,27 +64,35 @@ def cargo(out, notices, relink):
             crate_materials(archive, path.stem, notices / "rust" / path.stem, out)
 
 
-def crate_materials(archive, stem, target, out):
+def read_member(archive: tarfile.TarFile, member: tarfile.TarInfo | str) -> bytes:
+    stream = archive.extractfile(member)
+    if stream is None:
+        raise ValueError(member)
+    with stream:
+        return stream.read()
+
+
+def crate_materials(archive: tarfile.TarFile, stem: str, target: Path, out: Path) -> None:
     target.mkdir(parents=True)
     for member in archive:
         path = Path(member.name)
         if path.parent == Path(stem) and path.name.startswith(("LICENSE", "COPYING", "NOTICE")):
             if not member.isfile() or not member.size:
                 raise ValueError(member.name)
-            (target / path.name).write_bytes(archive.extractfile(member).read())
+            (target / path.name).write_bytes(read_member(archive, member))
     if not any(target.iterdir()):
-        info = tomllib.loads(archive.extractfile(stem + "/Cargo.toml").read().decode())
+        info = tomllib.loads(read_member(archive, stem + "/Cargo.toml").decode())
         if "Apache-2.0" not in info["package"]["license"].split(" OR "):
             raise ValueError(stem)
         material(out, "src/osvp/LICENSE", target / "LICENSE")
 
 
-def verified_text(out, path):
+def verified_text(out: Path, path: str) -> str:
     check(out / path, LOCK["materials"][path])
     return (out / path).read_text()
 
 
-def freetype_credit(out):
+def freetype_credit(out: Path) -> str:
     readme = verified_text(out, "src/freetype/README")
     years = re.search(r"\b\d{4}-(\d{4}) by\b", readme)
     text = verified_text(out, "src/freetype/docs/FTL.TXT")
@@ -94,7 +102,7 @@ def freetype_credit(out):
     return " ".join(example[1].replace("<year>", years[1]).split())
 
 
-def write_summary(out, folder):
+def write_summary(out: Path, folder: Path) -> None:
     project = tomllib.loads(verified_text(out, "src/osvp/pyproject.toml"))["project"]
     sources = {key: LOCK["archives"][key] for key in LOCK["sources"]}
     (folder / "sources.json").write_text(json.dumps(sources, indent=2) + "\n")
@@ -106,7 +114,7 @@ def write_summary(out, folder):
     (folder / "credits.txt").write_text("\n".join(lines) + "\n")
 
 
-def write_changes(out, notices, relink):
+def write_changes(out: Path, notices: Path, relink: Path) -> None:
     product = json.loads((ROOT / "locales/en.json").read_bytes())["app_name"]
     revision = LOCK["archives"]["osvp"]["url"].rsplit("/", 1)[1]
     files = [(MODULE / name, out / "port/engine" / MODULE / name, LOCK["generated"][name])
@@ -130,7 +138,7 @@ def write_changes(out, notices, relink):
         (directory / "CHANGES").write_text(json.dumps(records, indent=2) + "\n")
 
 
-def prepare(out):
+def prepare(out: Path) -> None:
     notices, relink = out / "notices", out / "relink"
     if notices.exists() or relink.exists():
         raise ValueError("nonempty output")

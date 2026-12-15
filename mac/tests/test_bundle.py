@@ -10,17 +10,17 @@ APP = Path(sys.argv.pop(1)) / "Flow TV.app" / "Contents"
 
 
 class Bundle(unittest.TestCase):
-    def test_sender_launches_without_a_dock_tile(self):
+    def test_sender_launches_without_a_dock_tile(self) -> None:
         info = plistlib.loads((APP / "Info.plist").read_bytes())
         self.assertIs(info.get("LSUIElement"), True)
         self.assertFalse(info.get("LSBackgroundOnly"))
 
-    def test_signed_bundle_layout(self):
+    def test_signed_bundle_layout(self) -> None:
         self.assertTrue((APP / "MacOS/FlowTV").is_file())
         info = plistlib.loads((APP / "Info.plist").read_bytes())
         self.assertEqual(info["CFBundleIdentifier"], "local.flowtv.sender")
-        self.assertEqual(info["CFBundleShortVersionString"], "1.6.1")
-        self.assertEqual(info["CFBundleVersion"], "1.6.1")
+        self.assertEqual(info["CFBundleShortVersionString"], "1.7.1")
+        self.assertEqual(info["CFBundleVersion"], "1.7.1")
         self.assertEqual(info["NSBonjourServices"], ["_androidtvremote2._tcp"])
         folders = list((APP/"Resources").glob("*.lproj"))
         self.assertEqual(len(folders), 11)
@@ -30,7 +30,7 @@ class Bundle(unittest.TestCase):
         self.assertTrue((APP/"_CodeSignature/CodeResources").is_file())
 
 
-    def test_toolchain_materials(self):
+    def test_toolchain_materials(self) -> None:
         folder = APP / "Resources/notices/go"
         self.assertGreater((folder / "LICENSE").stat().st_size, 1000)
         for package in ("crypto", "net", "sys", "text"):
@@ -39,7 +39,7 @@ class Bundle(unittest.TestCase):
         for path in folder.rglob("LICENSE"):
             self.assertIn(path.relative_to(APP).as_posix(), seal)
 
-    def test_app_icon(self):
+    def test_app_icon(self) -> None:
         info = plistlib.loads((APP / "Info.plist").read_bytes())
         self.assertEqual(info.get("CFBundleIconFile"), "FlowTV.icns")
         icon = APP / "Resources" / info["CFBundleIconFile"]
@@ -55,13 +55,13 @@ class Bundle(unittest.TestCase):
                         self.assertEqual(header[:8], bytes.fromhex("89504e470d0a1a0a"))
                         self.assertEqual(struct.unpack(">II", header[16:]), (points * scale,) * 2)
 
-    def test_action(self):
+    def test_action(self) -> None:
         action = APP/"PlugIns/Play.appex/Contents"
         self.assertTrue((action/"MacOS/Play").is_file())
         info = plistlib.loads((action/"Info.plist").read_bytes())
         self.assertEqual(info["CFBundleIdentifier"],"local.flowtv.sender.play")
-        self.assertEqual(info["CFBundleShortVersionString"], "1.6.1")
-        self.assertEqual(info["CFBundleVersion"], "1.6.1")
+        self.assertEqual(info["CFBundleShortVersionString"], "1.7.1")
+        self.assertEqual(info["CFBundleVersion"], "1.7.1")
         self.assertEqual(info["NSExtension"]["NSExtensionPointIdentifier"],"com.apple.services")
         self.assertTrue(info["NSExtension"]["NSExtensionAttributes"]["NSExtensionServiceAllowsFinderPreviewItem"])
         folders = list((action/"Resources").glob("*.lproj"))

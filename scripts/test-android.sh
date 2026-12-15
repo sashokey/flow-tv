@@ -1,4 +1,5 @@
-set -eu
+set -euo pipefail
+export PYTHONWARNINGS=error
 cd "$(dirname "$0")/.."
 out=$(cd "$1" && pwd)
 temp=$(mktemp -d)
@@ -10,9 +11,9 @@ for test in CadenceTest PlaybackTest SurfaceTest; do
     echo "$test passed"
 done
 src=android/src/local/flowtv/player
-javac -cp "$ANDROID_JAR" -d "$temp" "$src"/{PlaybackControls,OverlayLayout,Lifetime,NetworkAccess,Buffering}.java android/tests/{ControlsTest,OverlayLayoutTest,LifetimeTest,PermissionTest,BufferingTest}.java
+javac -Xlint:all -Werror --release 17 -cp "$ANDROID_JAR" -d "$temp" "$src"/{PlaybackControls,OverlayLayout,Lifetime,NetworkAccess,Buffering}.java android/tests/{ControlsTest,OverlayLayoutTest,LifetimeTest,PermissionTest,BufferingTest}.java
 for test in ControlsTest OverlayLayoutTest LifetimeTest PermissionTest BufferingTest; do
     java -cp "$temp" "local.flowtv.player.$test"
 done
 bash scripts/test-deps.sh "$out"
-python3 -B android/tests/package_test.py "$out"
+python3 -B -Werror android/tests/package_test.py "$out"

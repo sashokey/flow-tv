@@ -5,7 +5,7 @@ import sys
 ROOT = Path(__file__).resolve().parent
 
 
-def generate_shader(source):
+def generate_shader(source: Path) -> str:
     rows = (source / "gpu.rs").read_text().splitlines()
     shader = (ROOT / "synthesis.glsl").read_text()
     for number, start, end in [(1,2762,2762),(2,2764,2764),(11,2766,2766),(13,2768,2768),
@@ -29,7 +29,7 @@ def generate_shader(source):
     return 'static const char* synthesis = R"SVP(' + shader + ')SVP";\n'
 
 
-def dispatch(source):
+def dispatch(source: Path) -> str:
     rows = (source / "reference.rs").read_text().splitlines()
     pad = " " * 16
     invocation = rows[1181].split("=", 1)[1].strip()

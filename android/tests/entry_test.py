@@ -7,7 +7,7 @@ A = "{http://schemas.android.com/apk/res/android}"
 
 
 class Entry(unittest.TestCase):
-    def test_only_remote_entry_is_privileged(self):
+    def test_only_remote_entry_is_privileged(self) -> None:
         manifest = ROOT / "AndroidManifest.xml"
         self.assertTrue(manifest.exists())
         root = ET.parse(manifest)

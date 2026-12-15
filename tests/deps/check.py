@@ -13,26 +13,26 @@ STOCK = OUT / "src/osvp"
 REL = Path("crates/svpflow2/src")
 
 
-def digest(path):
+def digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def inventory(root):
+def inventory(root: Path) -> dict[Path, str]:
     return {f.relative_to(root): digest(f) for f in root.rglob("*") if f.is_file()}
 
 
 class Transform(unittest.TestCase):
-    def setUp(self):
+    def setUp(self) -> None:
         self.tool = ROOT / "scripts/transform.sh"
         self.assertTrue(self.tool.is_file())
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.dest = Path(self.temp.name) / "generated files"
 
-    def run_transform(self, src, dest):
+    def run_transform(self, src: Path, dest: Path) -> subprocess.CompletedProcess[bytes]:
         return subprocess.run(["bash", self.tool, src, dest], capture_output=True)
 
-    def test_wrong_input_rejected(self):
+    def test_wrong_input_rejected(self) -> None:
         source = self.dest.parent / "damaged"
         shutil.copytree(STOCK, source)
         with (source/REL/"gpu.rs").open("ab") as f:
@@ -40,20 +40,20 @@ class Transform(unittest.TestCase):
         self.assertNotEqual(self.run_transform(source,self.dest).returncode,0)
         self.assertFalse((self.dest/"flow_shader.h").exists())
 
-    def test_corrupted_cache(self):
+    def test_corrupted_cache(self) -> None:
         import os
         cache = self.dest.parent / "cache"
         cache.mkdir()
         entries = json.loads((ROOT / "dependencies.lock").read_text())["archives"]
         first = next(iter(entries.values()))
         (cache / first["file"]).write_bytes(b"partial")
-        result = subprocess.run([sys.executable, "-B", ROOT/"scripts/inputs.py", self.dest],
+        result = subprocess.run([sys.executable, "-B", "-Werror", ROOT/"scripts/inputs.py", self.dest],
             env={**os.environ,"FLOW_CACHE": str(cache)}, capture_output=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(first["file"], result.stderr.decode())
         self.assertFalse((self.dest/"src").exists())
 
-    def test_stock_build(self):
+    def test_stock_build(self) -> None:
         build = OUT / "native"
         commands = json.loads((build/"mpv/compile_commands.json").read_text())
         files = {Path(row["file"]).name for row in commands}
@@ -67,7 +67,7 @@ class Transform(unittest.TestCase):
         for key in ["GPL", "NONFREE"]:
             self.assertIn("#define CONFIG_"+key+" 0", options)
 
-    def test_external_expressions(self):
+    def test_external_expressions(self) -> None:
         names = {path.name: path.read_text() for path in (ROOT / "opensvpflow").iterdir()}
         shader = names["synthesis.glsl"]
         dispatch = names["dispatch.rs"]
@@ -78,7 +78,7 @@ class Transform(unittest.TestCase):
         self.assertNotIn(source[582].strip().split("(")[0], dispatch)
         self.assertNotIn(source[1181].split("=")[1].strip(), dispatch)
 
-    def test_patch_instructions_pinned(self):
+    def test_patch_instructions_pinned(self) -> None:
         lock = json.loads((ROOT / "dependencies.lock").read_text())
         scripts = lock["patchTools"]
         for path in (ROOT / "opensvpflow").iterdir():
@@ -86,7 +86,7 @@ class Transform(unittest.TestCase):
         for file in ("scripts/transform.sh", "scripts/verify-engine.py", "scripts/link-player.sh"):
             self.assertEqual(digest(ROOT / file), scripts[file])
 
-    def test_altered_instructions_rejected_before_patch(self):
+    def test_altered_instructions_rejected_before_patch(self) -> None:
         project = self.dest.parent / "candidate"
         project.mkdir()
         shutil.copyfile(ROOT / "patches.py", project / "patches.py")
@@ -100,7 +100,7 @@ class Transform(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse((self.dest / "engine").exists())
 
-    def test_patch_applied_once(self):
+    def test_patch_applied_once(self) -> None:
         before = inventory(STOCK)
         result = self.run_transform(STOCK, self.dest)
         self.assertEqual(result.returncode,0,result.stderr.decode())
@@ -115,20 +115,20 @@ class Transform(unittest.TestCase):
             path = self.dest/"flow_shader.h" if name=="flow_shader.h" else self.dest/"engine"/REL/name
             self.assertEqual(digest(path),value,name)
 
-    def test_binary_privacy(self):
+    def test_binary_privacy(self) -> None:
         for name in ["libopen_svpflow.so","libsvpflow1_vs.so","libsvpflow2_vs.so","libmpv.so"]:
             data = (OUT / "dist" / name).read_bytes()
             self.assertFalse(any(token in data for token in [b"/Users/", str(OUT).encode(), b"/private/var/folders/"]), name)
 
-    def test_release_shader(self):
+    def test_release_shader(self) -> None:
         lock = json.loads((ROOT / "dependencies.lock").read_text())
         header = OUT / "render/flow_shader.h"
         if not header.exists():
-            subprocess.run([sys.executable, "-B", ROOT / "opensvpflow/render.py", OUT], check=True)
+            subprocess.run([sys.executable, "-B", "-Werror", ROOT / "opensvpflow/render.py", OUT], check=True)
         self.assertEqual(digest(header), lock["release"]["render/flow_shader.h"])
         self.assertNotEqual(digest(header), lock["generated"]["flow_shader.h"])
 
-    def test_changed_release_shader_stops_link(self):
+    def test_changed_release_shader_stops_link(self) -> None:
         project = self.dest.parent / "project"
         project.mkdir()
         shutil.copyfile(ROOT / "patches.py", project / "patches.py")
@@ -151,7 +151,7 @@ class Transform(unittest.TestCase):
         self.assertFalse(Path(str(compiler) + ".called").exists(), "unexpected compiler invocation")
         self.assertIn(b"flow_shader.h", result.stderr)
 
-    def test_source_and_notices(self):
+    def test_source_and_notices(self) -> None:
         lock = json.loads((ROOT / "dependencies.lock").read_text())
         for name in lock["sources"]:
             self.assertTrue(any((OUT/"notices"/name).rglob("*")),name)
@@ -159,7 +159,7 @@ class Transform(unittest.TestCase):
         self.assertTrue((OUT/"relink/src/osvp.tar.gz").is_file())
         self.assertEqual(digest(OUT/"relink/src/ffmpeg.tar.gz"),lock["archives"]["ffmpeg"]["sha256"])
 
-    def test_only_svpflow2_differs(self):
+    def test_only_svpflow2_differs(self) -> None:
         names = {"libmpv.so", "libopen_svpflow.so", "libsvpflow1_vs.so", "libsvpflow2_vs.so"}
         equal = {name for name in names if digest(OUT/"stock"/name) == digest(OUT/"dist"/name)}
         self.assertEqual(equal,names-{"libsvpflow2_vs.so"})

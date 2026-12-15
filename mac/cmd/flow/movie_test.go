@@ -90,7 +90,7 @@ func TestFileChangedWhilePairing(t *testing.T) {
 			}
 			return os.WriteFile(uri.Path, []byte("different"), 0600)
 		}, launch: func(context.Context, *os.File, os.FileInfo) error { t.Fatal("served replacement"); return nil }}
-		if e := m.OpenMovie(context.Background(), uri); e != invalidFile {
+		if e := m.OpenMovie(context.Background(), uri); e != errInvalidFile {
 			t.Fatal("missed changed file")
 		}
 	}

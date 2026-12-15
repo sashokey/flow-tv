@@ -9,7 +9,7 @@ OUT = Path(sys.argv.pop(1)).resolve()
 
 
 class PlayerPackage(unittest.TestCase):
-    def test_buffering_is_a_compact_overlay(self):
+    def test_buffering_is_a_compact_overlay(self) -> None:
         layout = "res/layout/buffering.xml"
         with zipfile.ZipFile(OUT / "FlowTV.apk") as apk:
             self.assertIn(layout, apk.namelist())
@@ -21,7 +21,7 @@ class PlayerPackage(unittest.TestCase):
             self.assertRegex(xml, rf"android:{dimension}\([^)]*\)=[1-9][0-9](?:\.0+)?dp")
         self.assertIn("android:contentDescription", xml)
 
-    def test_mpv_options_registered(self):
+    def test_mpv_options_registered(self) -> None:
         src = Path(__file__).resolve().parents[1] / "native/movie.h"
         header = src.read_text()
         options = set(re.findall(r'option\("([^"]+)"',header))
@@ -37,7 +37,7 @@ class PlayerPackage(unittest.TestCase):
             self.assertEqual(missing,set())
             self.assertNotIn("load-scripts",options)
 
-    def test_references_disabled(self):
+    def test_references_disabled(self) -> None:
         with zipfile.ZipFile(OUT/"FlowTV.apk") as apk:
             player = apk.read("lib/armeabi-v7a/libflowtv.so")
             for name in [b"access-references",b"ordered-chapters"]:
@@ -47,7 +47,7 @@ class PlayerPackage(unittest.TestCase):
         for option in ("access-references","ordered-chapters"):
             self.assertIn('option("'+option+'","no")',source)
 
-    def test_all_notices_packaged(self):
+    def test_all_notices_packaged(self) -> None:
         folder = OUT / "notices"
         expected = {"assets/notices/" + p.relative_to(folder).as_posix():p for p in folder.rglob("*") if p.is_file()}
         self.assertIn("assets/notices/ndk/NOTICE.toolchain", expected)
@@ -58,7 +58,7 @@ class PlayerPackage(unittest.TestCase):
             for name, path in expected.items():
                 self.assertEqual(apk.read(name), path.read_bytes(), name)
 
-    def test_native_libs(self):
+    def test_native_libs(self) -> None:
         self.assertTrue((OUT/"FlowTV.apk").exists())
         with zipfile.ZipFile(OUT/"FlowTV.apk") as apk:
             names = set(apk.namelist())
@@ -76,7 +76,7 @@ class PlayerPackage(unittest.TestCase):
             for marker in [b"__android_log_print",b"pixel-proof",b"atomicAdd",b"X-Flow-Run",b"probe-only",b"local_flowtv_prototype"]:
                 self.assertFalse(marker in player,marker)
 
-    def test_render_shader(self):
+    def test_render_shader(self) -> None:
         self.assertTrue((OUT/"render/flow_shader.h").exists())
         shader = (OUT/"render/flow_shader.h").read_text()
         self.assertIn("texture(previous",shader)

@@ -51,6 +51,7 @@ static int testProviderCallbacks(NSURL *movie) {
 }
 
 int main(int argc, char **argv) {
+    if (argc != 2) return 1;
     @autoreleasepool {
         NSURL *movie = [NSURL fileURLWithPath:@(argv[1])];
         NSCAssert([selectedMovie(@[movie]) isEqual:movie], @"testOneLocalMovie");
