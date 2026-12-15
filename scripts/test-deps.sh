@@ -5,6 +5,8 @@ temp=$(mktemp -d)
 trap 'rm -rf "$temp"' EXIT
 python3 -B -Werror "$root/scripts/verify-engine.py" shaders "$out"
 python3 -B -Werror "$root/scripts/verify-engine.py" release "$out"
+bash "$root/scripts/check-rust.sh" "$out" android
+bash "$root/scripts/check-rust.sh" "$out" host
 FLOW_GLES="$out/port/engine/crates/svpflow2/src/gles.rs" rustc --edition=2024 -Dwarnings --test "$root/tests/gles.rs" -o "$temp/gles"
 "$temp/gles" --test-threads=1
 python3 -B -Werror -m unittest discover -s "$root/tests" -p test_patches.py

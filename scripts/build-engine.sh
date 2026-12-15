@@ -18,9 +18,7 @@ cp "$out/stock"/lib{open_svpflow,svpflow1_vs}.so "$out/dist/"
 export CARGO_TARGET_DIR="$out/rust-gles"
 (
     cd "$out/port/engine"
-    cargo clippy --release --frozen --target "$triple" -p svpflow2 --no-deps --message-format=json -- \
-        --force-warn clippy::all --force-warn clippy::unwrap_used --force-warn clippy::expect_used \
-        --force-warn unsafe-op-in-unsafe-fn | python3 -B -Werror "$root/scripts/rust_checks.py" "$out"
+    bash "$root/scripts/check-rust.sh" "$out" android
     cargo build --release --frozen --target "$triple" -p svpflow2
 )
 cp "$CARGO_TARGET_DIR/$triple/release/libsvpflow2_vs.so" "$out/dist/"

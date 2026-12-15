@@ -263,7 +263,7 @@
   },
   "generated": {
     "flow_shader.h": "52cb4bb15ade5b0e70852ea8c0e4b71ee4d4c850fffcff64af17f70fabafa86c",
-    "gles.rs": "1a308e41295cc6d5c1398e4bb5101844b24e7e15f91b88dc8b9fde8480517d8a",
+    "gles.rs": "aa3fd2f0149c9848ef5f88614eaf46b94753e1f10eab6ef5f8948060bd17bb61",
     "lib.rs": "39bf8e9185d12f6401aaa4bb0369fe4c58514217df27a1ca83277fc2a447f05c",
     "reference.rs": "cdedb4ba75663a4d31314ce3be482f6989bb99db118f79b25629b7a719816cbc"
   },
@@ -331,21 +331,23 @@
     "opensvpflow/shader.sh": "dbab7a1f186340078a5176dd0871fd3b32f01f9a0275e63c1df5c9d81b5587d0",
     "opensvpflow/synthesis.glsl": "3c6786e40500054507b3a4c0078f367c23442db1b74d29e01fd092d455d58753",
     "patches.py": "ce03954a4a0307975d7c563fc22de3280390ac8b0545da449852e3b33e559400",
-    "patches/gles.rs.sed": "e4e05152fde4aee401578c5af942be520f5f1ae27ddda1923afb954978dfc6cf",
+    "patches/gles.rs.sed": "533f41ac6267a8cc54a49f4dc2d049fdc2c1090f16bd8ce922d38236146a325e",
     "patches/lib.rs.sed": "a95f270b1f407136235072d28e0c61128bd46497e782c575bcec485c2a9259e6",
     "patches/reference.rs.sed": "1c7edf67fa075aa7a750a4205c0477620a084b2ddfd08bad358bfe102e50b953",
     "scripts/link-player.sh": "033b3f14b5ca7b40ae1604d517441a2a4cdf15f7ff6a812f1c1e27dcfd923e30",
     "scripts/patch_project.py": "5a2766817f8274bc15a72444135221f7f6692df403003235106c82dd4e1d68b9",
     "scripts/transform.sh": "f905edb5c38585c9e11b3b3d1331f25251aa23c5133d713e4993c811610edf6a",
     "scripts/verify-engine.py": "95ec81e27415664017423620db019c11b55fc729a272d26080bb515d18a15f72",
-    "scripts/rust_checks.py": "9a870f6c65f758884d349d7c14f6f89868487ccb02d0ca743f63176c87c74aaa",
+    "scripts/rust_checks.py": "eef36fec3333445371836252fe541e0bfdb6f690ca4c024562d9de0da7c64c69",
     "scripts/shaders.py": "fbc53cfe2442f22c73780489261ae7f733aaae7adc37ee6454c9932d5831d6e3",
     "scripts/inputs.py": "0e54f4e4d28c5a283972a4419e70a5853c8b1eee87fda3e3d85e4b7f9f15e0f0",
-    "scripts/build-engine.sh": "5589666a15adf1cf61214bb2013d6e7298b9b9fa7daebcf4f06004fe88302273",
+    "scripts/build-engine.sh": "949aad09624de94ec2766a7da1c61fb71499b0f02a31bb2ff5bbc5a8e7a71379",
     "scripts/quality.py": "4b30f28148c9d9878e16fbefbea915973581435e2a8ca0e97cf354b66f4b9f23",
     "scripts/java-check.sh": "3024d1b6ba9ac37f98d6ab6656f7f6111e3f9b02b30fbaa58dfd586cae9db1d1",
     "scripts/android.astub": "fabeb3dce3673eb24dee6ce6be5a80120671450ba0757a18dee254938dda5d86",
-    "scripts/native-warnings.sh": "edfd34000c0d402f1a1eb65b1a270a0160334728edcf1b94094a9ef6373f73f8"
+    "scripts/native-warnings.sh": "edfd34000c0d402f1a1eb65b1a270a0160334728edcf1b94094a9ef6373f73f8",
+    "scripts/check-rust.sh": "102c89d0c40c036610fe02c669ab207d176cea211266307e805b2a3dbeebd742",
+    "scripts/validation.py": "2798342f46c9dc036a16bbd7d05cbb8ebc6aba74a1591328b5fc58824bd703d5"
   },
   "release": {
     "render/flow_shader.h": "25c32dedc3355aebd4f6c78243d2a131f4c518df25bc2711fdc127b8f4057471"
@@ -388,7 +390,7 @@
     "golangci-lint": "2.16.0"
   },
   "resolved_patches": {
-    "gles.rs": "e4e05152fde4aee401578c5af942be520f5f1ae27ddda1923afb954978dfc6cf",
+    "gles.rs": "9d9c89bcf02d293b9b75afdf48253b200aa0587ec2fdb1e54c070459b78a95fd",
     "lib.rs": "a95f270b1f407136235072d28e0c61128bd46497e782c575bcec485c2a9259e6",
     "reference.rs": "1c7edf67fa075aa7a750a4205c0477620a084b2ddfd08bad358bfe102e50b953"
   },
@@ -402,12 +404,16 @@
   },
   "unsafeReviews": {
     "gles.rs": {
-      "sha256": "9f6511c7e8056c707800eee7149cd91c84562362fc9f95228e00a5c7a5b2331e",
-      "reason": "Unique C exports match flow.h. The caller supplies a live Warp and a matching callback. It copies job buffers synchronously before their owners drop."
+      "sha256": "bfa318e957fad7e4e1cb9a9e1ca537417d7ff921459bbfe0f844f14916237065",
+      "reason": "Unique C exports match flow.h. The caller supplies a live Warp and a matching callback. It copies job buffers synchronously before their owners drop.",
+      "spans": "20-20 64-64 65-73 71-71",
+      "stock": ""
     },
     "reference.rs": {
-      "sha256": "6b02833d83950c72f22677aff4f5e051ba9372cc0e490f4be6c6ca0856b2a55c",
-      "reason": "The engine holds both source frames and core for this call. Copy creates the writable output before timing is transferred."
+      "sha256": "a1bc0404db63ac2f20f20f87b7a540736af58f6bbeb967cd4a546eb12d593b6d",
+      "reason": "The engine holds both source frames and core for this call. Copy creates the writable output before timing is transferred.",
+      "spans": "861-1071 974-985 1078-1388 1263-1263 1267-1267",
+      "stock": "861-1070 1077-1370"
     }
   },
   "hostFiles": {

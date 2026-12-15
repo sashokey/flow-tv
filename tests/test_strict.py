@@ -277,6 +277,109 @@ class NullProbe {
                 self.assertEqual(result.returncode != 0, reject, result.stderr)
                 self.assertEqual("probe" in result.stderr, reject)
 
+    def test_rust_unsafe_body(self) -> None:
+        port = self.base / "port"
+        stock = OUT / "src/osvp"
+        result = self.execute("bash", "scripts/transform.sh", stock, port)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        generated = port / "engine" / MODULE
+        target = generated / "gles.rs"
+        original = target.read_text()
+        changed = original.replace("if job.handle != frame as usize", "if job.handle == frame as usize")
+        self.assertNotEqual(changed, original)
+        target.write_text(changed)
+        pins = self.project / "dependencies.lock"
+        lock = json.loads(pins.read_bytes())
+        lock["generated"]["gles.rs"] = hashlib.sha256(target.read_bytes()).hexdigest()
+        pins.write_text(json.dumps(lock))
+        check = subprocess.run([sys.executable, "-B", "-Werror", self.project / "scripts/verify-engine.py",
+            "generated", generated, stock / MODULE], cwd=port, capture_output=True, text=True)
+        self.assertNotEqual(check.returncode, 0)
+        self.assertIn("Rust unsafe review", check.stderr)
+
+    def test_rust_edit_in_existing_unsafe_block(self) -> None:
+        stock = OUT / "src/osvp"
+        port = self.base / "port"
+        replay = self.execute("bash", "scripts/transform.sh", stock, port)
+        self.assertEqual(replay.returncode, 0, replay.stderr)
+        generated = port / "engine" / MODULE
+        path = generated / "reference.rs"
+        lines = path.read_text().splitlines(keepends=True)
+        changed = lines[975].replace("selected", "other")
+        self.assertNotEqual(changed, lines[975])
+        lines[975] = changed
+        path.write_text("".join(lines))
+        pins = self.project / "dependencies.lock"
+        lock = json.loads(pins.read_bytes())
+        lock["generated"]["reference.rs"] = hashlib.sha256(path.read_bytes()).hexdigest()
+        pins.write_text(json.dumps(lock))
+        result = subprocess.run([sys.executable, "-B", "-Werror", self.project / "scripts/verify-engine.py",
+            "generated", generated, stock / MODULE], cwd=port, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Rust unsafe review", result.stderr)
+
+    def test_rust_lints(self) -> None:
+        source = self.project / "tests/gles.rs"
+        command = ("bash", "scripts/check-rust.sh", OUT, "host")
+        control = self.execute(*command)
+        self.assertEqual(control.returncode, 0, control.stderr)
+        original = source.read_text()
+        for defect, diagnostic in (
+            ("pub fn narrow(x: u64) -> u8 { x as u8 }", "cast_possible_truncation"),
+            ("#[allow(dead_code)]\nfn hidden() {}", "allow_attributes"),
+            ("pub unsafe fn read(p: *const u8) -> u8 { *p }", "unsafe_op_in_unsafe_fn"),
+            ("pub fn raw(p: &u8) -> u8 { unsafe { *std::ptr::from_ref(p) } }", "unsafe_code"),
+        ):
+            with self.subTest(diagnostic=diagnostic):
+                source.write_text(original + "\n" + defect + "\n")
+                result = self.execute(*command)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(diagnostic, result.stderr)
+        source.write_text(original)
+        script = self.project / "scripts/check-rust.sh"
+        script.write_text(script.read_text().replace("clippy::pedantic", "clippy::all"))
+        weakened = self.execute(*command)
+        self.assertNotEqual(weakened.returncode, 0)
+        self.assertIn("check-rust.sh", weakened.stderr)
+
+    def test_rust_target(self) -> None:
+        for folder in ("src", "cargo", "tools"):
+            (self.base / folder).symlink_to(OUT / folder, target_is_directory=True)
+        shutil.copytree(OUT / "port/engine", self.base / "port/engine")
+        module = self.base / "port/engine" / MODULE / "lib.rs"
+        with module.open("a") as stream:
+            stream.write("\npub fn narrow(value: u64) -> u8 { value as u8 }\n")
+        pins = self.project / "dependencies.lock"
+        lock = json.loads(pins.read_bytes())
+        lock["generated"]["lib.rs"] = hashlib.sha256(module.read_bytes()).hexdigest()
+        pins.write_text(json.dumps(lock))
+        result = self.execute("bash", "scripts/check-rust.sh", self.base, "android")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("cast_possible_truncation", result.stderr)
+
+    def test_rust_expansion(self) -> None:
+        call = dict(file_name=str(MODULE / "gles.rs"), line_start=2, line_end=2, is_primary=False)
+        generated = dict(file_name="macro.rs", line_start=1, line_end=1, is_primary=True, expansion={"span": call})
+        message = dict(level="warning", rendered="macro failure", spans=[generated])
+        events = [dict(reason="compiler-message", message=message), dict(reason="build-finished", success=True)]
+        result = subprocess.run([sys.executable, "-B", "-Werror", self.project / "scripts/rust_checks.py", OUT],
+                                input="".join(json.dumps(e) + "\n" for e in events), text=True, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("macro failure", result.stderr)
+
+    def test_rust_malformed_events(self) -> None:
+        finish = '{"reason":"build-finished","success":true}\n'
+        for events in ('{"reason":"build-finished","success":"false"}\n', finish + finish,
+                       '{"reason":["compiler-message"]}\n' + finish,
+                       '{"reason":"compiler-message","message":{"level":["warning"],"spans":[]}}\n' + finish,
+                       '{"reason":"compiler-message","message":{"level":"warning","code":{"code":3},"spans":[{"is_primary":true,"file_name":"stock.rs","line_start":1,"line_end":1}]}}\n' + finish,
+                       '{"reason":"compiler-message","message":{"level":"warning","rendered":"bad","spans":[{"is_primary":false}]}}\n' + finish,
+                       '{"reason":"compiler-message","message":{"level":"warning","spans":[]}}\n' + finish):
+            with self.subTest(events=events):
+                result = subprocess.run([sys.executable, "-B", "-Werror", self.project / "scripts/rust_checks.py", OUT],
+                                        input=events, text=True, capture_output=True)
+                self.assertNotEqual(result.returncode, 0)
+
     def test_unreviewed_rust(self) -> None:
         port = self.base / "port"
         stock = OUT / "src/osvp"
