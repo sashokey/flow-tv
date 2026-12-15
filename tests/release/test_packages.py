@@ -1,13 +1,15 @@
 from pathlib import Path
 import hashlib
 import os
-import plistlib
 import re
 import subprocess
 import sys
 import tempfile
 import unittest
 import zipfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+from validation import plist
 
 OUT = Path(sys.argv.pop(1)).resolve()
 APP = OUT / "Flow TV.app"
@@ -20,8 +22,8 @@ def execute(*command: str | Path) -> bytes:
     return result.stdout
 
 
-def check_version(info: dict[str, str]) -> None:
-    if (info["CFBundleVersion"],info["CFBundleShortVersionString"]) != ("1.8.5","1.8.5"):
+def check_version(info: dict[str, object]) -> None:
+    if (info["CFBundleVersion"],info["CFBundleShortVersionString"]) != ("1.9.1","1.9.1"):
         raise ValueError("version")
 
 
@@ -34,7 +36,7 @@ class Packages(unittest.TestCase):
     def test_signed_app(self) -> None:
         for bundle in (APP, ACTION):
             self.assertTrue(bundle.is_dir())
-            check_version(plistlib.loads((bundle/"Contents/Info.plist").read_bytes()))
+            check_version(plist((bundle/"Contents/Info.plist").read_bytes()))
             execute("codesign","--verify","--deep","--strict",bundle)
             with tempfile.TemporaryDirectory() as temp:
                 prefix = str(Path(temp)/"cert")
@@ -49,9 +51,10 @@ class Packages(unittest.TestCase):
             for marker in (b"/Users/",b"/opt/homebrew/",b"adb -s",b"ffprobe "):
                 self.assertFalse(marker in executable.read_bytes())
         blob = execute("codesign","-d","--entitlements",":-",ACTION)
-        flags = plistlib.loads(blob)
-        self.assertEqual(flags,{"com.apple.security.app-sandbox":True,
-            "com.apple.security.files.user-selected.read-only":True})
+        flags = plist(blob)
+        expected = {"com.apple.security.app-sandbox":True,
+            "com.apple.security.files.user-selected.read-only":True}
+        self.assertEqual(flags, expected)
 
     def test_signed_apk(self) -> None:
         self.assertTrue(APK.is_file())

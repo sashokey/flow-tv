@@ -1,11 +1,14 @@
 from pathlib import Path
 import hashlib
-import json
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+from inputs import parse_lock
+from validation import array, read_json, record, text
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = Path(sys.argv.pop(1)).resolve()
@@ -44,7 +47,7 @@ class Transform(unittest.TestCase):
         import os
         cache = self.dest.parent / "cache"
         cache.mkdir()
-        entries = json.loads((ROOT / "dependencies.lock").read_text())["archives"]
+        entries = parse_lock((ROOT / "dependencies.lock").read_bytes())["archives"]
         first = next(iter(entries.values()))
         (cache / first["file"]).write_bytes(b"partial")
         result = subprocess.run([sys.executable, "-B", "-Werror", ROOT/"scripts/inputs.py", self.dest],
@@ -55,14 +58,14 @@ class Transform(unittest.TestCase):
 
     def test_stock_build(self) -> None:
         build = OUT / "native"
-        commands = json.loads((build/"mpv/compile_commands.json").read_text())
-        files = {Path(row["file"]).name for row in commands}
+        commands = [record(entry) for entry in array(read_json((build/"mpv/compile_commands.json").read_bytes()))]
+        files = {Path(text(row["file"])).name for row in commands}
         self.assertIn("vo_mediacodec_embed.c",files)
         self.assertIn("ao_audiotrack.c",files)
         self.assertTrue(files.isdisjoint({"ao_jack.c","ao_oss.c","stream_cdda.c","stream_dvdnav.c",
             "vo_caca.c","vo_direct3d.c","vo_vaapi.c","vo_vdpau.c","vo_x11.c","vo_xv.c","x11_common.c"}))
         for row in commands:
-            self.assertNotIn("--wrap", row.get("command", ""))
+            self.assertNotIn("--wrap", text(row.get("command", "")))
         options = (build/"ffmpeg/config.h").read_text()
         for key in ["GPL", "NONFREE"]:
             self.assertIn("#define CONFIG_"+key+" 0", options)
@@ -79,7 +82,7 @@ class Transform(unittest.TestCase):
         self.assertNotIn(source[1181].split("=")[1].strip(), dispatch)
 
     def test_patch_instructions_pinned(self) -> None:
-        lock = json.loads((ROOT / "dependencies.lock").read_text())
+        lock = parse_lock((ROOT / "dependencies.lock").read_bytes())
         scripts = lock["patchTools"]
         for path in (ROOT / "opensvpflow").iterdir():
             self.assertEqual(digest(path), scripts[str(path.relative_to(ROOT))])
@@ -107,10 +110,11 @@ class Transform(unittest.TestCase):
         self.assertEqual(before, inventory(STOCK))
         after = inventory(self.dest/"engine")
         updated = {key for key in before.keys() | after.keys() if before.get(key) != after.get(key)}
-        self.assertEqual(updated,{REL / name for name in ["lib.rs","reference.rs","gles.rs"]})
+        expected = {REL / name for name in ["lib.rs","reference.rs","gles.rs"]}
+        self.assertEqual(updated, expected)
         self.assertNotEqual(self.run_transform(self.dest/"engine",self.dest.parent/"again").returncode,0)
         self.assertNotEqual(self.run_transform(STOCK,self.dest).returncode,0)
-        hashes = json.loads((ROOT/"dependencies.lock").read_text())["generated"]
+        hashes = parse_lock((ROOT/"dependencies.lock").read_bytes())["generated"]
         for name,value in hashes.items():
             path = self.dest/"flow_shader.h" if name=="flow_shader.h" else self.dest/"engine"/REL/name
             self.assertEqual(digest(path),value,name)
@@ -121,7 +125,7 @@ class Transform(unittest.TestCase):
             self.assertFalse(any(token in data for token in [b"/Users/", str(OUT).encode(), b"/private/var/folders/"]), name)
 
     def test_release_shader(self) -> None:
-        lock = json.loads((ROOT / "dependencies.lock").read_text())
+        lock = parse_lock((ROOT / "dependencies.lock").read_bytes())
         header = OUT / "render/flow_shader.h"
         if not header.exists():
             subprocess.run([sys.executable, "-B", "-Werror", ROOT / "opensvpflow/render.py", OUT], check=True)
@@ -152,7 +156,7 @@ class Transform(unittest.TestCase):
         self.assertIn(b"flow_shader.h", result.stderr)
 
     def test_source_and_notices(self) -> None:
-        lock = json.loads((ROOT / "dependencies.lock").read_text())
+        lock = parse_lock((ROOT / "dependencies.lock").read_bytes())
         for name in lock["sources"]:
             self.assertTrue(any((OUT/"notices"/name).rglob("*")),name)
         self.assertTrue((OUT/"notices/osvp/CHANGES").is_file())

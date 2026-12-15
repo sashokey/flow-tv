@@ -1,10 +1,12 @@
 from pathlib import Path
-import json
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from inputs import parse_lock
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -77,7 +79,7 @@ class LocalWorkflow(unittest.TestCase):
         self.assertFalse(self.work.exists())
 
     def test_bad_cache_is_not_replaced(self) -> None:
-        lock = json.loads((self.root / "dependencies.lock").read_text())
+        lock = parse_lock((self.root / "dependencies.lock").read_bytes())
         archive = self.cache / (lock["editor"]["commit"] + ".tar.gz")
         archive.write_bytes(b"corrupt")
         self.assertIn("SHA-256", self.run_tool("prepare", ok=False))

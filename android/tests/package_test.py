@@ -31,8 +31,9 @@ class PlayerPackage(unittest.TestCase):
     def test_mpv_options_registered(self) -> None:
         src = Path(__file__).resolve().parents[1] / "native/movie.h"
         header = src.read_text()
-        options = set(re.findall(r'option\("([^"]+)"',header))
-        self.assertTrue({"tls-verify","vo","framedrop","http-header-fields"} <= options)
+        options = {header[match.start(1):match.end(1)] for match in re.finditer(r'option\("([^"]+)"', header)}
+        required = {"tls-verify","vo","framedrop","http-header-fields"}
+        self.assertTrue(required <= options)
         config = (OUT / "native/mpv/config.h").read_text()
         for engine in ("LUA","JAVASCRIPT","CPLUGINS"):
             self.assertIn(f"#define HAVE_{engine} 0",config)
@@ -40,8 +41,8 @@ class PlayerPackage(unittest.TestCase):
             mpv = apk.read("lib/armeabi-v7a/libmpv.so")
             self.assertEqual(mpv,(OUT/"dist/libmpv.so").read_bytes())
             names = options | {"time-pos","duration","container-fps","estimated-vf-fps","width","height","paused-for-cache"}
-            missing = {name for name in names if name.encode()+bytes([0]) not in mpv}
-            self.assertEqual(missing,set())
+            missing = {name for name in names if name.encode()+b"\x00" not in mpv}
+            self.assertFalse(missing, missing)
             self.assertNotIn("load-scripts",options)
 
     def test_references_disabled(self) -> None:
@@ -61,7 +62,7 @@ class PlayerPackage(unittest.TestCase):
         self.assertIn("assets/notices/osvp/CHANGES", expected)
         with zipfile.ZipFile(OUT / "FlowTV.apk") as apk:
             names = {p for p in apk.namelist() if p.startswith("assets/notices/") and not p.endswith("/")}
-            self.assertEqual(names, set(expected))
+            self.assertEqual(names, expected.keys())
             for name, path in expected.items():
                 self.assertEqual(apk.read(name), path.read_bytes(), name)
 
@@ -71,7 +72,8 @@ class PlayerPackage(unittest.TestCase):
             names = set(apk.namelist())
             expected = {"lib/armeabi-v7a/lib"+name+".so"
                         for name in ["mpv","open_svpflow","svpflow1_vs","svpflow2_vs","flowtv"]}
-            self.assertEqual({name for name in names if name.endswith(".so")},expected)
+            libraries = {name for name in names if name.endswith(".so")}
+            self.assertEqual(libraries, expected)
             self.assertIn("assets/notices/osvp/CHANGES", names)
             for name in expected:
                 data = apk.read(name)

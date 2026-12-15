@@ -1,7 +1,10 @@
 set -euo pipefail
 export PYTHONWARNINGS=error
 cd "$(dirname "$0")/.."
-bash scripts/go-check.sh "${1:-$OUT}"
+out=$(cd "${1:-$OUT}" && pwd)
+. scripts/host-env.sh "$out"
+bash scripts/python-check.sh "$out"
+bash scripts/go-check.sh "$out"
 . scripts/native-warnings.sh
 temp=$(mktemp -d)
 trap 'rm -rf "$temp"' EXIT
@@ -19,9 +22,9 @@ handoff=$("$temp/process-tests" "$temp/File with spaces.mkv")
 test "$handoff" = "last request"
 cancellation=$("$temp/process-tests" cancel)
 test "$cancellation" = "cancelled"
-python3 -B -Werror mac/tests/test_bundle.py "${1:-$OUT}"
+python3 -B -Werror mac/tests/test_bundle.py "$out"
 compile_native clang -Wimplicit-retain-self -Warc-repeated-use-of-weak -fobjc-arc -framework Foundation mac/tests/ResourceTests.m -o "$temp/resources"
-app="${1:-$OUT}/Flow TV.app"
+app="$out/Flow TV.app"
 "$temp/resources" "$app" "$app/Contents/PlugIns/Play.appex"
 compile_native clang -Wimplicit-retain-self -Warc-repeated-use-of-weak -fobjc-arc -framework AppKit mac/tests/AppIconTests.m -o "$temp/icon-tests"
 "$temp/icon-tests" "$app"

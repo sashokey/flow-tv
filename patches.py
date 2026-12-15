@@ -11,6 +11,7 @@ import sys
 import tarfile
 import tempfile
 from urllib.request import urlopen
+from http.client import HTTPResponse
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -31,7 +32,14 @@ STEPS = {
 }
 
 
-def options() -> argparse.Namespace:
+class Options(argparse.Namespace):
+    command: str | None
+    work: Path | None
+    cache: Path | None
+    upstream: bool
+
+
+def options() -> Options:
     parser = argparse.ArgumentParser(
         description="Edit OpenSVPFlow sources without editing sed by hand.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -48,7 +56,7 @@ def options() -> argparse.Namespace:
     parser.add_argument("--work", type=Path, help="external workspace, unique per checkout by default")
     parser.add_argument("--cache", type=Path, help="external cache of <commit>.tar.gz")
     parser.add_argument("--upstream", action="store_true", help="compare against the unmodified engine")
-    args = parser.parse_args()
+    args = parser.parse_args(namespace=Options())
     if args.command is None:
         parser.print_help()
         parser.exit()
@@ -109,7 +117,10 @@ def get_archive(lock: Lock, cache: Path, command: str) -> Path:
     require(not path.is_symlink(), f"Unexpected link: {path}")
     if not path.exists():
         require(command in ("prepare", "verify"), f"Missing cached archive: {path}")
-        with urlopen(url, timeout=60) as response:
+        response: object = urlopen(url, timeout=60)
+        if not isinstance(response, HTTPResponse):
+            raise ValueError("Invalid archive response")
+        with response:
             data = response.read()
         require(digest(data) == pin["sha256"], "Download SHA-256 mismatch")
         cache.mkdir(parents=True, exist_ok=True)
@@ -229,6 +240,10 @@ def make_patch(before: bytes | None, after: bytes, refs: References) -> bytes:
     return "".join(result).encode()
 
 
+def ignore_bytecode(directory: str, names: list[str]) -> set[str]:
+    return {"__pycache__"}
+
+
 def stage(root: Path, folder: Path, config: Editor) -> None:
     folder.mkdir()
     for name in config["support"]:
@@ -237,7 +252,7 @@ def stage(root: Path, folder: Path, config: Editor) -> None:
         require(not src.is_symlink() and src.is_dir(), f"Invalid directory: {src}")
         for path in src.rglob("*"):
             require(not path.is_symlink(), f"Unexpected link: {path}")
-        shutil.copytree(src, folder / name, ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copytree(src, folder / name, ignore=ignore_bytecode)
     shutil.copyfile(root / "patches.py", folder / "patches.py")
 
 
@@ -273,7 +288,8 @@ def generate(work: Path, snapshot: tuple[bytes, Files], archive: Path, base: Pat
         print("No changes.")
         return
     start, current = snapshot
-    lock: Lock = json.loads(start)
+    from inputs import parse_lock
+    lock = parse_lock(start)
     config = lock["editor"]
     draft = base / "candidate"
     stage(ROOT, draft, config)
@@ -310,15 +326,14 @@ def main() -> None:
     cache = external(args.cache or base / "downloads")
     require(cache != work and work not in cache.parents, "Choose a cache outside the workspace")
     data = (ROOT / LOCK).read_bytes()
-    lock: Lock = json.loads(data)
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from inputs import parse_lock
+    lock = parse_lock(data)
     config = lock["editor"]
     fingerprint = digest(data)
     if args.command in ("status", "prepare"):
         print(config["project"], config["commit"])
-        if "editable" in config:
-            print("Editable files:", *config["editable"], sep="\n")
-        else:
-            print("Edit .rs and .js files under crates/ in the engine directory.")
+        print("Editable files:", *config["editable"], sep="\n")
     if args.command == "status":
         print("Edit:", work / "engine")
         if not work.exists():
@@ -332,8 +347,9 @@ def main() -> None:
     else:
         require(args.command in ("prepare", "verify"), "Run python3 -Werror patches.py prepare first")
     snapshot = data, sources(ROOT / "patches")
+    if args.command is None:
+        raise ValueError("Missing command")
     archive = get_archive(lock, cache, args.command)
-    sys.path.insert(0, str(ROOT / "scripts"))
     import patch_project
     with tempfile.TemporaryDirectory() as temp:
         base = Path(temp)

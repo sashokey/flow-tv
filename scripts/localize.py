@@ -1,5 +1,5 @@
 import argparse
-import json
+from validation import read_json, record, strings, text
 from pathlib import Path
 import plistlib
 import re
@@ -116,8 +116,14 @@ def apple(out: Path, tag: str, catalog: Catalog, target: str) -> None:
         (folder / name).write_bytes(plistlib.dumps(data, fmt=plistlib.FMT_BINARY))
 
 
+def read_catalog(path: Path) -> Catalog:
+    values = record(read_json(path.read_bytes()))
+    return {key: strings(value) if key == "devices_found" else text(value)
+            for key, value in values.items()}
+
+
 def generate(out: Path) -> None:
-    catalogs: dict[str, Catalog] = {p.stem: json.loads(p.read_bytes()) for p in (ROOT / "locales").glob("*.json")}
+    catalogs = {p.stem: read_catalog(p) for p in (ROOT / "locales").glob("*.json")}
     validate(catalogs)
     unkeyed = audit(ROOT)
     if unkeyed:
@@ -133,4 +139,7 @@ def generate(out: Path) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", type=Path, required=True)
-    generate(parser.parse_args().out)
+    class Options(argparse.Namespace):
+        out: Path
+
+    generate(parser.parse_args(namespace=Options()).out)

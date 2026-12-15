@@ -44,6 +44,15 @@ class Evidence(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validate(bad,self.pts,self.digest,self.provenance)
 
+    def test_invalid_measurement(self) -> None:
+        from verify_timeline import measurement
+        self.assertEqual(measurement(self.measurement), self.measurement)
+        for key, value in (("generation", True), ("observed", [1, False]), ("pixels", [["1"]])):
+            malformed: dict[str, object] = dict(self.measurement)
+            malformed[key] = value
+            with self.assertRaises(ValueError):
+                measurement(malformed)
+
     def test_quality(self) -> None:
         from verify_quality import validate
         self.assertEqual(validate(self.measurement)["strong"],604)

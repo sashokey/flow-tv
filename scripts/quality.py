@@ -5,7 +5,7 @@ import sys
 import tempfile
 import zipfile
 
-from inputs import LOCK, check, inspect_zip, unpack
+from inputs import LOCK, ROOT, check, inspect_zip, unpack
 
 WHEELS = ("mypy", "mypy_extensions", "typing_extensions", "pathspec", "librt", "ast_serialize")
 
@@ -51,6 +51,8 @@ def verify_go(out: Path) -> None:
 
 
 def verify(out: Path) -> None:
+    for script in ("scripts/python-check.sh", "scripts/python_policy.py", "scripts/lint.sh"):
+        check(Path(script), LOCK["patchTools"][script])
     tools = out / "tools"
     for name, digest in LOCK["analyzers"].items():
         check(tools / "bin" / name, digest)
@@ -76,7 +78,12 @@ def verify(out: Path) -> None:
 
 if __name__ == "__main__":
     output = Path(sys.argv[1])
-    if sys.argv[2:] == ["go"]:
+    if sys.argv[2:] == ["resolve"]:
+        print(output.resolve())
+    elif sys.argv[2:] == ["native"]:
+        script = "scripts/native-warnings.sh"
+        check(ROOT / script, LOCK["patchTools"][script])
+    elif sys.argv[2:] == ["go"]:
         verify_go(output)
     elif sys.argv[2:] == ["java"]:
         print(verify_java(Path(os.environ.get("FLOW_CACHE", output / "archives"))))

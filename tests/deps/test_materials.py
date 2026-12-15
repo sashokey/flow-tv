@@ -1,19 +1,20 @@
 from pathlib import Path
 import ast
 import hashlib
-import json
 import re
 import sys
 import tempfile
-import tomllib
 import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+from inputs import parse_lock
+from validation import array, read_json, record, text, toml
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = Path(sys.argv.pop(1)).resolve()
-LOCK = json.loads((ROOT / "dependencies.lock").read_text())
+LOCK = parse_lock((ROOT / "dependencies.lock").read_bytes())
 NOTICES = OUT / "notices"
 RELINK = OUT / "relink"
-sys.path.insert(0, str(ROOT / "scripts"))
 import notices
 
 
@@ -42,8 +43,8 @@ class Materials(unittest.TestCase):
         year = years[1]
         self.assertIn(" ".join(template.replace("<year>", year).split()), credits)
         meta = OUT / "src/osvp/crates/svpflow2/Cargo.toml"
-        package = tomllib.loads(meta.read_text())["package"]
-        for word in [*package["authors"], package["license"], "ffmpeg", "mpv", "openssl"]:
+        package = record(toml(meta.read_text())["package"])
+        for word in [*(text(a) for a in array(package["authors"])), text(package["license"]), "ffmpeg", "mpv", "openssl"]:
             self.assertIn(word.lower(), credits.lower())
         for name in LOCK["sources"]:
             self.assertIn(name, credits)
@@ -56,28 +57,29 @@ class Materials(unittest.TestCase):
     def test_change_records(self) -> None:
         index = NOTICES / "osvp/CHANGES"
         self.assertEqual(index.read_bytes(), (RELINK / "modified/CHANGES").read_bytes())
-        records = json.loads(index.read_bytes())
-        self.assertEqual({Path(item["path"]).name for item in records},
-                         {"lib.rs", "reference.rs", "gles.rs", "flow_shader.h"})
+        records = [record(item) for item in array(read_json(index.read_bytes()))]
+        names = {Path(text(item["path"])).name for item in records}
+        expected_names = {"lib.rs", "reference.rs", "gles.rs", "flow_shader.h"}
+        self.assertEqual(names, expected_names)
         for item in records:
-            name = Path(item["path"]).name
-            self.assertEqual(item["by"], json.loads((ROOT / "locales/en.json").read_text())["app_name"])
-            self.assertIn(item["revision"], LOCK["archives"]["osvp"]["url"])
+            name = Path(text(item["path"])).name
+            self.assertEqual(item["by"], text(record(read_json((ROOT / "locales/en.json").read_bytes()))["app_name"]))
+            self.assertIn(text(item["revision"]), LOCK["archives"]["osvp"]["url"])
             self.assertEqual(item["operation"], "modified" if name in LOCK["inputs"] else "added")
             self.assertEqual(item["before"], LOCK["inputs"].get(name))
             expected = LOCK["release"]["render/flow_shader.h"] if name == "flow_shader.h" else LOCK["generated"][name]
             self.assertEqual(item["after"], expected)
-            wrapped = (RELINK / "modified" / item["path"]).read_bytes()
+            wrapped = (RELINK / "modified" / text(item["path"])).read_bytes()
             first, body = wrapped.split(b"\n", 1)
             for value in (item["by"], item["operation"], item["revision"]):
-                self.assertIn(value.encode(), first)
+                self.assertIn(text(value).encode(), first)
             self.assertEqual(hashlib.sha256(body).hexdigest(), expected)
 
     def test_transitive_and_relink_inputs(self) -> None:
         crates = {p.name: sha(p) for p in (RELINK / "crates").glob("*.crate")}
         self.assertEqual(crates, LOCK["crates"])
         for name in crates:
-            self.assertTrue(list((NOTICES / "rust" / Path(name).stem).glob("LICENSE*")))
+            self.assertTrue(any((NOTICES / "rust" / Path(name).stem).glob("LICENSE*")))
         for rel in ["ndk/NOTICE", "ndk/NOTICE.toolchain", "rust/COPYRIGHT-library.html"]:
             self.assertGreater((NOTICES / rel).stat().st_size, 1000)
         files = [p for p in NOTICES.rglob("*") if p.is_file()]

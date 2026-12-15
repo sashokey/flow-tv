@@ -6,7 +6,7 @@ import sys
 import subprocess
 import platform
 
-from inputs import LOCK, archive, check, unpack, unzip
+from inputs import LOCK, ROOT, archive, check, unpack, unzip
 
 
 GO = "go-darwin-arm64.tar.gz"
@@ -54,6 +54,11 @@ def prepare(out: Path) -> None:
 
 
 def verify(host: Path) -> None:
+    for name in ("lint", "check", "build-android", "build-mac", "test-mac", "test-android",
+                 "test-launch", "build-engine", "test-deps", "cgo-clang", "mac-env", "link-player",
+                 "verify-packages"):
+        script = f"scripts/{name}.sh"
+        check(ROOT / script, LOCK["patchTools"][script])
     for name, digest in LOCK["hostFiles"].items():
         check(host / name, digest)
     for name, digest in LOCK["javaFiles"].items():

@@ -3,6 +3,7 @@ export PYTHONWARNINGS=error
 cd "$(dirname "$0")/.."
 out=${1:-${ANDROID_JAR%/host/*}}
 . scripts/host-env.sh "$out"
+bash scripts/python-check.sh "$out"
 bash scripts/go-check.sh "$out"
 temp=$(mktemp -d)
 trap 'rm -rf "$temp"' EXIT

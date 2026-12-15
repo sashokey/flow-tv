@@ -1,6 +1,7 @@
 set -euo pipefail
 export PYTHONWARNINGS=error
 . "$(dirname "$0")/native-env.sh" "$1"
+bash "$root/scripts/python-check.sh" "$out"
 temp=$(mktemp -d)
 trap 'rm -rf "$temp"' EXIT
 python3 -B -Werror "$root/scripts/verify-engine.py" shaders "$out"

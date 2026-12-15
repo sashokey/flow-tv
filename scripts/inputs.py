@@ -1,7 +1,7 @@
 from pathlib import Path
 import hashlib
-import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -11,12 +11,15 @@ import tempfile
 import zipfile
 
 from typing import NotRequired, TypedDict
+from validation import array, read_json, record, strings, text
 
 
 class Archive(TypedDict):
     file: str
     url: str
     sha256: str
+    revision: NotRequired[str]
+    repository: NotRequired[str]
 
 
 class Editor(TypedDict):
@@ -51,8 +54,54 @@ class Lock(TypedDict):
     crates: dict[str, str]
 
 
+def archive_info(value: object) -> Archive:
+    item = strings(value)
+    name = item["file"]
+    if not name or Path(name).name != name or name == ".." or not item["url"].startswith("https://"):
+        raise ValueError("archive location")
+    if not re.fullmatch("[0-9a-f]{64}", item["sha256"]):
+        raise ValueError("archive digest")
+    result = Archive(file=name, url=item["url"], sha256=item["sha256"])
+    if "repository" in item or "revision" in item:
+        result["repository"] = item["repository"]
+        result["revision"] = item["revision"]
+    if item.keys() != result.keys():
+        raise ValueError("archive fields")
+    return result
+
+
+def parse_lock(data: bytes) -> Lock:
+    raw = record(read_json(data))
+    editor = record(raw["editor"])
+    config = Editor(project=text(editor["project"]), commit=text(editor["commit"]),
+                    support=[text(name) for name in array(editor["support"])],
+                    editable=[text(name) for name in array(editor["editable"])])
+    lock = Lock(
+        editor=config,
+        archiveLinks={k: strings(v) for k, v in record(raw["archiveLinks"]).items()},
+        archives={k: archive_info(v) for k, v in record(raw["archives"]).items()},
+        cargo=text(raw["cargo"]), crates=strings(raw["crates"]),
+        generated=strings(raw["generated"]), inputs=strings(raw["inputs"]),
+        materials=strings(raw["materials"]), patchOutputs=strings(raw["patchOutputs"]),
+        patchTools=strings(raw["patchTools"]), release=strings(raw["release"]),
+        sources=[text(name) for name in array(raw["sources"])],
+        toolHashes=strings(raw["toolHashes"]), tools=strings(raw["tools"]),
+        resolved_patches=strings(raw["resolved_patches"]), analyzers=strings(raw["analyzers"]),
+        unsafeReviews={k: strings(v) for k, v in record(raw["unsafeReviews"]).items()},
+        hostFiles=strings(raw["hostFiles"]), javaFiles=strings(raw["javaFiles"]),
+        goChecks=strings(raw["goChecks"]),
+    )
+    if "archive" in raw:
+        lock["archive"] = archive_info(raw["archive"])
+    if "commit" in raw:
+        lock["commit"] = text(raw["commit"])
+    if raw.keys() != lock.keys() or editor.keys() != config.keys():
+        raise ValueError("lock fields")
+    return lock
+
+
 ROOT = Path(__file__).resolve().parents[1]
-LOCK: Lock = json.loads((ROOT / "dependencies.lock").read_bytes())
+LOCK = parse_lock((ROOT / "dependencies.lock").read_bytes())
 
 
 def check(file: Path, expected: str) -> None:

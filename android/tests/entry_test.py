@@ -12,7 +12,8 @@ class Entry(unittest.TestCase):
         self.assertTrue(manifest.exists())
         root = ET.parse(manifest)
         mapping = {e.get(A+"name"): e for e in root.findall("application/activity")}
-        self.assertEqual(set(mapping), {".Player", ".RemoteEntry", ".LocalEntry"})
+        expected = {".Player", ".RemoteEntry", ".LocalEntry"}
+        self.assertEqual(mapping.keys(), expected)
         self.assertEqual(mapping[".Player"].get(A+"exported"), "false")
         self.assertIsNone(mapping[".LocalEntry"].get(A+"permission"))
         self.assertIsNone(mapping[".Player"].get(A+"permission"))
@@ -21,8 +22,11 @@ class Entry(unittest.TestCase):
             self.assertEqual(mapping[activity].get(A+"exported"), "true")
         data = mapping[".RemoteEntry"].findall("intent-filter/data")
         self.assertEqual(len(data), 1)
-        self.assertEqual(data[0].attrib, {A+"scheme":"flowtv", A+"host":"play", A+"path":"/v1"})
-        self.assertEqual({d.get(A+"scheme") for d in mapping[".LocalEntry"].iter("data")}, {"content"})
+        route = {A+"scheme":"flowtv", A+"host":"play", A+"path":"/v1"}
+        self.assertEqual(data[0].attrib, route)
+        schemes = {d.get(A+"scheme") for d in mapping[".LocalEntry"].iter("data")}
+        expected_schemes = {"content"}
+        self.assertEqual(schemes, expected_schemes)
         self.assertIsNone(root.find("application/activity-alias"))
 
 

@@ -1,10 +1,13 @@
 from pathlib import Path
 import hashlib
-import json
 import struct
 import sys
 from collections.abc import Iterator
 from typing import TypedDict
+
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+from validation import array, integer, read_json, record, text
 
 
 class Provenance(TypedDict):
@@ -61,17 +64,38 @@ def validate(run: Measurement, expected: list[int], digest: str, provenance: Pro
                 hz=(len(frames)-1)/seconds,displayed=len(frames))
 
 
+def provenance(value: object) -> Provenance:
+    fields = record(value)
+    return Provenance(apk=text(fields["apk"]), sender=text(fields["sender"]), source=text(fields["source"]),
+                      id=text(fields["id"]), generation=integer(fields["generation"]))
+
+
+def integers(value: object) -> list[int]:
+    return [integer(item) for item in array(value)]
+
+
+def rows(value: object) -> list[list[int]]:
+    return [integers(item) for item in array(value)]
+
+
+def measurement(value: object) -> Measurement:
+    fields = record(value)
+    return Measurement(**provenance(fields), case=text(fields["case"]), observed=integers(fields["observed"]),
+                       counters={k: integer(v) for k, v in record(fields["counters"]).items()},
+                       display=rows(fields["display"]), pairs=rows(fields["pairs"]), pixels=rows(fields["pixels"]))
+
+
 def runs(folder: Path) -> Iterator[Measurement]:
     files = sorted(folder.glob("*.run.json"))
     if not files: raise ValueError("no measurements")
     for path in files:
-        yield json.loads(path.read_text())
+        yield measurement(read_json(path.read_bytes()))
 
 
 if __name__=="__main__":
     folder = Path(sys.argv[1])
     for run in runs(folder):
-        source = json.loads((folder/(run["case"]+".json")).read_text())
-        expected = json.loads((folder/"runs.json").read_text())[run["id"]]
+        source = record(read_json((folder/(run["case"]+".json")).read_bytes()))
+        expected = provenance(record(read_json((folder/"runs.json").read_bytes()))[run["id"]])
         if source["sha"] != expected["source"]: raise ValueError("original")
-        print(run["id"],validate(run,source["pts"],source["digest"],expected))
+        print(run["id"],validate(run, integers(source["pts"]), text(source["digest"]), expected))

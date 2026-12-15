@@ -2,9 +2,10 @@ set -euo pipefail
 export PYTHONWARNINGS=error
 cd "$(dirname "$0")/.."
 . scripts/native-warnings.sh
-out=$(python3 -B -Werror -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve())' "$1")
+out=$(python3 -B -Werror scripts/quality.py "$1" resolve)
 case "$out/" in "$PWD/"*) exit 2 ;; esac
 . scripts/host-env.sh "$out"
+bash scripts/python-check.sh "$out"
 bash scripts/go-check.sh "$out"
 python3 -B -Werror scripts/localize.py --out "$out"
 app="$out/Flow TV.app"

@@ -16,4 +16,5 @@ for origin, replacement in routes.items():
     source = source.replace(origin,replacement)
 (dest/"Exchange.java").write_text(source)
 mapping = {str(root/"mac/internal/offer/peer_test.go"): str(root/"tests/contracts/peer_test.go")}
-(dest/"peer.json").write_text(json.dumps({"Replace":mapping}))
+overlay = {"Replace": mapping}
+(dest/"peer.json").write_text(json.dumps(overlay))

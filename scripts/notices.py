@@ -6,7 +6,7 @@ import re
 import shutil
 import sys
 import tarfile
-import tomllib
+from validation import array, read_json, record, text, toml
 
 from inputs import ROOT, LOCK, check
 
@@ -50,9 +50,13 @@ def mac(out: Path, resources: Path) -> None:
 def cargo(out: Path, notices: Path, relink: Path) -> None:
     lock = out / "src/osvp/Cargo.lock"
     check(lock, LOCK["cargo"])
-    crates = tomllib.loads(lock.read_text())["package"]
-    checksums = {p["name"] + "-" + p["version"] + ".crate": p["checksum"]
-                 for p in crates if "checksum" in p}
+    crates = array(toml(lock.read_text())["package"])
+    checksums: dict[str, str] = {}
+    for entry in crates:
+        package = record(entry)
+        if "checksum" in package:
+            filename = text(package["name"]) + "-" + text(package["version"]) + ".crate"
+            checksums[filename] = text(package["checksum"])
     files = sorted((out / "cargo/registry").glob("cache/*/*.crate"))
     if len(files) != len(LOCK["crates"]) or {p.name for p in files} != set(LOCK["crates"]):
         raise ValueError("crate inventory")
@@ -81,8 +85,8 @@ def crate_materials(archive: tarfile.TarFile, stem: str, target: Path, out: Path
                 raise ValueError(member.name)
             (target / path.name).write_bytes(read_member(archive, member))
     if not any(target.iterdir()):
-        info = tomllib.loads(read_member(archive, stem + "/Cargo.toml").decode())
-        if "Apache-2.0" not in info["package"]["license"].split(" OR "):
+        info = record(toml(read_member(archive, stem + "/Cargo.toml").decode())["package"])
+        if "Apache-2.0" not in text(info["license"]).split(" OR "):
             raise ValueError(stem)
         material(out, "src/osvp/LICENSE", target / "LICENSE")
 
@@ -95,19 +99,21 @@ def verified_text(out: Path, path: str) -> str:
 def freetype_credit(out: Path) -> str:
     readme = verified_text(out, "src/freetype/README")
     years = re.search(r"\b\d{4}-(\d{4}) by\b", readme)
-    text = verified_text(out, "src/freetype/docs/FTL.TXT")
-    example = re.search(r'"""([^"]*<year>[^"]*)"""', text)
+    terms = verified_text(out, "src/freetype/docs/FTL.TXT")
+    example = re.search(r'"""([^"]*<year>[^"]*)"""', terms)
     if not years or not example:
         raise ValueError("freetype")
-    return " ".join(example[1].replace("<year>", years[1]).split())
+    template = terms[example.start(1):example.end(1)]
+    year = readme[years.start(1):years.end(1)]
+    return " ".join(template.replace("<year>", year).split())
 
 
 def write_summary(out: Path, folder: Path) -> None:
-    project = tomllib.loads(verified_text(out, "src/osvp/pyproject.toml"))["project"]
+    project = record(toml(verified_text(out, "src/osvp/pyproject.toml"))["project"])
     sources = {key: LOCK["archives"][key] for key in LOCK["sources"]}
     (folder / "sources.json").write_text(json.dumps(sources, indent=2) + "\n")
-    lines = [" | ".join([project["name"], *(author["name"] for author in project["authors"]),
-                        project["license"]]), freetype_credit(out)]
+    authors = [text(record(author)["name"]) for author in array(project["authors"])]
+    lines = [" | ".join([text(project["name"]), *authors, text(project["license"])]), freetype_credit(out)]
     for name in sources:
         paths = sorted(p.relative_to(folder).as_posix() for p in (folder / name).rglob("*") if p.is_file())
         lines.append(" | ".join([name, sources[name]["url"], *paths]))
@@ -115,7 +121,7 @@ def write_summary(out: Path, folder: Path) -> None:
 
 
 def write_changes(out: Path, notices: Path, relink: Path) -> None:
-    product = json.loads((ROOT / "locales/en.json").read_bytes())["app_name"]
+    product = text(record(read_json((ROOT / "locales/en.json").read_bytes()))["app_name"])
     revision = LOCK["archives"]["osvp"]["url"].rsplit("/", 1)[1]
     files = [(MODULE / name, out / "port/engine" / MODULE / name, LOCK["generated"][name])
              for name in ("lib.rs", "reference.rs", "gles.rs")]
@@ -126,10 +132,10 @@ def write_changes(out: Path, notices: Path, relink: Path) -> None:
         before = LOCK["inputs"].get(path.name)
         if before:
             check(out / "src/osvp" / path, before)
-        record = dict(by=product, path=path.as_posix(), revision=revision, before=before,
+        change = dict(by=product, path=path.as_posix(), revision=revision, before=before,
                       after=digest, operation="modified" if before else "added")
-        records.append(record)
-        marker = json.dumps(json.dumps(record, sort_keys=True))
+        records.append(change)
+        marker = json.dumps(json.dumps(change, sort_keys=True))
         line = f"#![doc = {marker}]" if path.suffix == ".rs" else f"#define FLOWTV_SOURCE {marker}"
         target = relink / "modified" / path
         target.parent.mkdir(parents=True, exist_ok=True)

@@ -8,11 +8,18 @@ import sys
 import tempfile
 import unittest
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from inputs import parse_lock
+
 from test_patches import invoke
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = Path(sys.argv.pop(1)).resolve()
 MODULE = Path("crates/svpflow2/src")
+
+
+def ignored_metadata(directory: str, names: list[str]) -> set[str]:
+    return {".git", "__pycache__"}
 
 
 class StrictChecks(unittest.TestCase):
@@ -21,7 +28,7 @@ class StrictChecks(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.base = Path(temp.name)
         self.project = self.base / "project"
-        shutil.copytree(ROOT, self.project, ignore=shutil.ignore_patterns(".git", "__pycache__"))
+        shutil.copytree(ROOT, self.project, ignore=ignored_metadata)
         self.env = os.environ.copy()
         self.env.pop("PYTHONWARNINGS", None)
 
@@ -223,6 +230,133 @@ class NullProbe {
         result = self.execute("bash", "-c", ". scripts/mac-env.sh; false | cat")
         self.assertEqual(result.returncode, 1)
 
+    def test_dynamic_types(self) -> None:
+        cases = (
+            ("scripts", "from typing import Any\nvalue: Any = 1", "explicit-any"),
+            ("tests", "import json\nvalue = json.loads('1')", "Expression has type"),
+            ("android/tests", "import missing_external\ndef f(x: missing_external.Item) -> None: pass", "no-any-unimported"),
+            ("mac/tests", "from typing import Any, Callable\ndef decorate(f: Callable[[], int]) -> Callable[[], Any]: return f\n@decorate\ndef get() -> int: return 1", "Type of decorated function contains type"),
+            (".tools", "def hidden(x): return x", "no-untyped-def"),
+        )
+        for index, (folder, source, _) in enumerate(cases):
+            path = self.project / folder / f"case_type_probe_{index}.py"
+            path.parent.mkdir(exist_ok=True)
+            path.write_text(source + "\n")
+        result = self.execute("bash", "scripts/lint.sh", OUT)
+        report = result.stdout + result.stderr
+        self.assertNotEqual(result.returncode, 0)
+        for index, (folder, _, diagnostic) in enumerate(cases):
+            with self.subTest(folder=folder):
+                self.assertTrue(any(f"{folder}/case_type_probe_{index}.py" in line and diagnostic in line
+                                    for line in report.splitlines()), report)
+
+    def test_dynamic_types_bypasses(self) -> None:
+        probe = self.project / "tests/boundary_probe.py"
+        command = ("bash", "scripts/lint.sh", OUT)
+        safe = "import json\nraw: object = json.loads('1')\nif not isinstance(raw, int): raise ValueError\nvalue: int = raw\n"
+        probe.write_text(safe)
+        control = self.execute(*command)
+        self.assertEqual(control.returncode, 0, control.stdout + control.stderr)
+        for defect in (
+            "from typing import no_type_check\n@no_type_check\ndef f() -> int: return 'bad'",
+            "import json, typing\nraw: object = json.loads('1')\nvalue = typing.cast(str, raw)",
+            "from json import loads as parse\nvalue: str = parse('1')",
+            "import json\nvalue: str = json.loads('1')",
+            "from typing import *\n@no_type_check\ndef f() -> int: return 'bad'",
+            "from typing import *\nraw: object = 3\nvalue = cast(str, raw)",
+            "import json\nvalue: str = json.JSONDecoder().decode('1')",
+            "import json\nvalue: str = json.loads('1')\ndef read() -> None:\n    import pickle as json",
+            "import json\ndecoder = json.JSONDecoder()\nvalue: str = decoder.decode('1')",
+        ):
+            with self.subTest(defect=defect):
+                probe.write_text(defect + "\n")
+                result = self.execute(*command)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("boundary_probe.py", result.stdout + result.stderr)
+
+    def test_dynamic_types_settings(self) -> None:
+        script = self.project / "scripts/python-check.sh"
+        self.assertTrue(script.is_file())
+        original = script.read_text()
+        for option in ("--strict", "--disallow-any-unimported", "--disallow-any-expr",
+                       "--disallow-any-explicit", "--disallow-any-decorated"):
+            script.write_text(original.replace(option, ""))
+            result = self.execute("bash", "scripts/lint.sh", OUT)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("python-check.sh", result.stderr)
+
+    def test_dynamic_types_lock(self) -> None:
+        pins = self.project / "dependencies.lock"
+        pins.write_text(pins.read_text().replace('"sha256": "', '"sha256": 42, "original": "', 1))
+        result = self.execute(sys.executable, "-B", "-c", "import sys; sys.path.insert(0,'scripts'); import inputs")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("ValueError", result.stderr)
+
+    def test_dynamic_types_bundle(self) -> None:
+        import plistlib
+        catalog = self.project / "locales/en.json"
+        data = catalog.read_bytes()
+        template = self.base / "template.plist"
+        destination = self.base / "output.plist"
+        for value in (42, ["app_name"]):
+            catalog.write_bytes(data.replace(b'"Flow TV"', json.dumps(value).encode()))
+            valid = {"CFBundleDisplayName": "{{app_name}}"}
+            template.write_bytes(plistlib.dumps(valid))
+            result = self.execute(sys.executable, "-B", "scripts/bundle_info.py", template, destination)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertFalse(destination.exists())
+        catalog.write_bytes(data)
+        invalid = {"CFBundleDisplayName": ["bad"]}
+        template.write_bytes(plistlib.dumps(invalid))
+        result = self.execute(sys.executable, "-B", "scripts/bundle_info.py", template, destination)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(destination.exists())
+
+    def test_standalone_python(self) -> None:
+        (self.project / "scripts/boundary_probe.py").write_text("value: int = 'bad'\n")
+        for script in ("test-launch", "verify-packages"):
+            with self.subTest(script=script):
+                result = self.execute("bash", f"scripts/{script}.sh", OUT)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("boundary_probe.py", result.stderr + result.stdout)
+                self.assertNotIn("TestJavaReceiverWithRealTLS", result.stdout)
+
+    def test_standalone_go(self) -> None:
+        substitute = self.base / "go"
+        marker = self.base / "go.invoked"
+        substitute.write_text('#!/bin/sh\ntouch "$0.invoked"\nexit 72\n')
+        substitute.chmod(0o755)
+        self.env["PATH"] = str(self.base) + os.pathsep + self.env["PATH"]
+        result = self.execute("bash", "scripts/test-mac.sh", OUT)
+        self.assertFalse(marker.exists())
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_command_integrity(self) -> None:
+        for script, gate in (("lint", "python-check"), ("build-android", "java-check"),
+                             ("test-launch", "python-check"), ("verify-packages", "python-check"),
+                             ("test-mac", "go-check"), ("test-android", "java-check")):
+            path = self.project / "scripts" / (script + ".sh")
+            original = path.read_text()
+            path.write_text(original.replace("bash scripts/" + gate + ".sh", "true"))
+            with self.subTest(script=script):
+                result = self.execute("bash", "-ec", '. scripts/host-env.sh "$1"', "test", OUT)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(path.name, result.stderr)
+            path.write_text(original)
+
+    def test_inline_python(self) -> None:
+        probe = self.project / "tests/embedded.sh"
+        probe.write_text("set -euo pipefail\npython3 -B -Werror -c 'value: str = 5'\n")
+        result = self.execute("bash", "scripts/lint.sh", OUT)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("embedded.sh", result.stdout + result.stderr)
+
+    def test_shell_inventory(self) -> None:
+        (self.project / "tests/probe.sh").write_text("set -euo pipefail\nunused_probe=1\n")
+        result = self.execute("bash", "scripts/lint.sh", OUT)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("SC2034", result.stdout + result.stderr)
+
     def test_static_analysis(self) -> None:
         sentinel = self.project / "tests/locales/test_stop.py"
         sentinel.write_text('raise RuntimeError("reached tests")\n')
@@ -239,6 +373,7 @@ class NullProbe {
                 result = self.execute("bash", "scripts/check.sh", OUT)
                 self.assertIn(diagnostic, result.stdout + result.stderr)
                 self.assertNotEqual(result.returncode, 0)
+                self.assertNotIn("reached tests", result.stdout + result.stderr)
                 if original:
                     target.write_bytes(original)
                 else:
@@ -250,7 +385,7 @@ class NullProbe {
         (self.base / "tools/bin").mkdir(parents=True)
         shutil.copy2(OUT / "tools/bin/glslang", self.base / "tools/bin/glslang")
         pins = self.project / "dependencies.lock"
-        lock = json.loads(pins.read_bytes())
+        lock = parse_lock(pins.read_bytes())
         for version, body in (("310 es", "undefinedFunction();"), ("450", "")):
             with self.subTest(version=version):
                 release.write_text('static const char* synthesis = R"SVP(#version ' + version +
@@ -289,7 +424,7 @@ class NullProbe {
         self.assertNotEqual(changed, original)
         target.write_text(changed)
         pins = self.project / "dependencies.lock"
-        lock = json.loads(pins.read_bytes())
+        lock = parse_lock(pins.read_bytes())
         lock["generated"]["gles.rs"] = hashlib.sha256(target.read_bytes()).hexdigest()
         pins.write_text(json.dumps(lock))
         check = subprocess.run([sys.executable, "-B", "-Werror", self.project / "scripts/verify-engine.py",
@@ -310,7 +445,7 @@ class NullProbe {
         lines[975] = changed
         path.write_text("".join(lines))
         pins = self.project / "dependencies.lock"
-        lock = json.loads(pins.read_bytes())
+        lock = parse_lock(pins.read_bytes())
         lock["generated"]["reference.rs"] = hashlib.sha256(path.read_bytes()).hexdigest()
         pins.write_text(json.dumps(lock))
         result = subprocess.run([sys.executable, "-B", "-Werror", self.project / "scripts/verify-engine.py",
@@ -350,7 +485,7 @@ class NullProbe {
         with module.open("a") as stream:
             stream.write("\npub fn narrow(value: u64) -> u8 { value as u8 }\n")
         pins = self.project / "dependencies.lock"
-        lock = json.loads(pins.read_bytes())
+        lock = parse_lock(pins.read_bytes())
         lock["generated"]["lib.rs"] = hashlib.sha256(module.read_bytes()).hexdigest()
         pins.write_text(json.dumps(lock))
         result = self.execute("bash", "scripts/check-rust.sh", self.base, "android")
@@ -393,7 +528,7 @@ class NullProbe {
                 target = generated / file
                 original = target.read_bytes()
                 target.write_bytes(original + f"\nfn probe() -> i32 {{ {expression} }}\n".encode())
-                lock = json.loads((ROOT / "dependencies.lock").read_bytes())
+                lock = parse_lock((ROOT / "dependencies.lock").read_bytes())
                 lock["generated"][file] = hashlib.sha256(target.read_bytes()).hexdigest()
                 pins.write_text(json.dumps(lock))
                 result = subprocess.run([sys.executable, "-B", "-Werror", self.project / "scripts/verify-engine.py",

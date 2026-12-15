@@ -1,8 +1,6 @@
 import copy
 import sys
-import json
 from pathlib import Path
-import plistlib
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
@@ -10,16 +8,17 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 import localize
+from validation import plist, record, strings
 
 TAGS = set("en zh-Hans hi es fr bn pt id ru de ja".split())
 
 
 class Catalogs(unittest.TestCase):
     def setUp(self) -> None:
-        self.catalogs: dict[str, localize.Catalog] = {p.stem: json.loads(p.read_text()) for p in (ROOT / "locales").glob("*.json")}
+        self.catalogs: dict[str, localize.Catalog] = {p.stem: localize.read_catalog(p) for p in (ROOT / "locales").glob("*.json")}
 
     def test_eleven_catalogs(self) -> None:
-        self.assertEqual(set(self.catalogs), TAGS)
+        self.assertEqual(self.catalogs.keys(), TAGS)
         required = set("app_name finder_play_on_tv pair_enter_code pair_failed local_network_usage source_invalid play pause seek_forward seek_back stop buffering".split())
         for catalog in self.catalogs.values():
             self.assertEqual(catalog.keys(), self.catalogs["en"].keys())
@@ -38,7 +37,7 @@ class Catalogs(unittest.TestCase):
         for raw in ['Toast.makeText(ctx, "Failed", 0)', 'action.title = @"Play on TV";',
                     '<key>CFBundleDisplayName</key><string>Play on TV</string>', 'label.setText("Play");']:
             self.assertTrue(localize.inline_copy(raw), raw)
-        self.assertEqual(localize.audit(ROOT), [])
+        self.assertFalse(localize.audit(ROOT))
 
     def test_parameters_and_plurals(self) -> None:
         bad = copy.deepcopy(self.catalogs)
@@ -51,15 +50,17 @@ class Catalogs(unittest.TestCase):
             for tag, catalog in self.catalogs.items():
                 for target in ["app", "action"]:
                     bundle = out / "mac" / target / (tag + ".lproj")
-                    info = plistlib.loads((bundle / "InfoPlist.strings").read_bytes())
+                    info = plist((bundle / "InfoPlist.strings").read_bytes())
                     name = "app_name" if target == "app" else "finder_play_on_tv"
                     self.assertEqual(info["CFBundleDisplayName"], catalog[name])
-                    messages = plistlib.loads((bundle / "Localizable.strings").read_bytes())
+                    messages = strings(plist((bundle / "Localizable.strings").read_bytes()))
                     self.assertIn("%1$@", messages["paired_with"])
-                    forms = plistlib.loads((bundle / "Localizable.stringsdict").read_bytes())
-                    self.assertIn("other", forms["devices_found"]["count"])
+                    forms = plist((bundle / "Localizable.stringsdict").read_bytes())
+                    self.assertIn("other", record(record(forms["devices_found"])["count"]))
             tree = ET.parse(out / "android/res/values-ru/strings.xml")
-            self.assertEqual({e.get("quantity") for e in tree.findall("plurals/item")}, {"one","few","many","other"})
+            quantities = {e.get("quantity") for e in tree.findall("plurals/item")}
+            expected = {"one","few","many","other"}
+            self.assertEqual(quantities, expected)
             self.assertIn("%1$s", tree.findtext("string[@name='paired_with']") or "")
 
     def test_locale_resolution(self) -> None:

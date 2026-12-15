@@ -1,5 +1,4 @@
 from pathlib import Path
-import json
 import os
 import shutil
 import subprocess
@@ -7,8 +6,11 @@ import sys
 import tempfile
 import unittest
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+from inputs import parse_lock
+
 ROOT = Path(__file__).resolve().parents[2]
-LOCK = json.loads((ROOT / "dependencies.lock").read_text())
+LOCK = parse_lock((ROOT / "dependencies.lock").read_bytes())
 BUILD = Path(sys.argv.pop(1)).resolve()
 CACHE = Path(os.environ.get("FLOW_CACHE", BUILD / "archives"))
 

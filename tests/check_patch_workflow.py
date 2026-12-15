@@ -5,6 +5,9 @@ import shutil
 import sys
 import tempfile
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from inputs import parse_lock
+
 from test_patches import invoke
 from typing import TYPE_CHECKING
 
@@ -67,7 +70,7 @@ def check(root: Path, archive: Path, base: Path) -> None:
             shutil.copyfile(path, project / part)
     cache.mkdir()
     pins = project / "dependencies.lock"
-    lock = json.loads(pins.read_bytes())
+    lock = parse_lock(pins.read_bytes())
     version = lock["commit"] if "commit" in lock else lock["archives"]["osvp"]["url"].split("/")[-1]
     shutil.copyfile(archive, cache / (version + ".tar.gz"))
 
@@ -145,7 +148,7 @@ def check_full_rebuild(root: Path, archive: Path, base: Path) -> None:
     import patches
     import patch_project
 
-    lock = json.loads((root / "dependencies.lock").read_bytes())
+    lock = parse_lock((root / "dependencies.lock").read_bytes())
     config = lock["editor"]
     cache = base / "cache"
     cache.mkdir()
@@ -157,7 +160,7 @@ def check_full_rebuild(root: Path, archive: Path, base: Path) -> None:
     draft = base / "draft"
     patches.stage(root, draft, config)
     refs = patches.References(stock)
-    for name in sorted(config.get("editable", lock.get("patches", {}))):
+    for name in sorted(config["editable"]):
         script = patches.make_patch(stock.get(name), before[name], refs)
         patch_project.record(draft, lock, name, script, patches.expand(script, stock), before[name])
     (draft / "dependencies.lock").write_text(json.dumps(lock, indent=2) + "\n")

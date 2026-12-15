@@ -6,6 +6,7 @@ out=$(cd "$1" && pwd)
 temp=$(mktemp -d)
 trap 'rm -rf "$temp"' EXIT
 . scripts/host-env.sh "$out"
+bash scripts/python-check.sh "$out"
 bash scripts/test-launch.sh "$out"
 for test in CadenceTest PlaybackTest SurfaceTest; do
     compile_native clang++ -std=c++20 -Wformat-nonliteral "android/tests/$test.cpp" -o "$temp/$test"
