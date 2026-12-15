@@ -172,7 +172,7 @@ class PlaybackSession {
     void consume(){
         if(commands.frames<=0||timeline.waiting())return;
         if(!fps.n){
-            if(!movie.loaded||(!movie.fps&&!movie.estimated)||movie.width<=0||movie.height<=0)return;
+            if(!movie.loaded||(movie.fps==0.0&&movie.estimated==0.0)||movie.width<=0||movie.height<=0)return;
             configure();
         }
         if(sequence&&!view.available())return;
@@ -269,7 +269,7 @@ extern "C" JNIEXPORT jint JNICALL API(play)(JNIEnv* env,jclass activity,jint key
     if(key!=commands.ticket)return 0;
     try{
         VerifiedSource source(env,remote);
-        PlaybackSession session(env,activity,key,rate(hz),source);
+        PlaybackSession session(env,activity,key,rate(double(hz)),source);
         session.open(surface,fd,start,source,paused);
         return 0;
     } catch(const std::domain_error&){return 2;}

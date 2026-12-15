@@ -55,7 +55,7 @@ static NSData *render(NSInteger pixels) {
     if (!context) return nil;
     [NSGraphicsContext saveGraphicsState];
     NSGraphicsContext.currentContext = context;
-    CGFloat scale = pixels / 1024.0;
+    CGFloat scale = (CGFloat)pixels / 1024.0;
     CGContextScaleCTM(context.CGContext, scale, scale);
     drawTile(scale);
     drawChevron(206, 0x55ead1, 0x21bcae);
@@ -64,10 +64,11 @@ static NSData *render(NSInteger pixels) {
     return [image representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
 }
 
-int main(int argc, char **argv) {
+int main(void) {
     @autoreleasepool {
-        if (argc != 2) return 1;
-        NSURL *folder = [NSURL fileURLWithPath:@(argv[1]) isDirectory:YES];
+        NSArray<NSString *> *arguments = NSProcessInfo.processInfo.arguments;
+        if (arguments.count != 2) return 1;
+        NSURL *folder = [NSURL fileURLWithPath:arguments[1] isDirectory:YES];
         for (NSNumber *size in @[@16, @32, @128, @256, @512]) {
             for (int scale = 1; scale <= 2; scale++) {
                 NSString *name = [NSString stringWithFormat:@"icon_%@x%@%@.png",

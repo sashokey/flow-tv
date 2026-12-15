@@ -10,16 +10,26 @@
 extern "C" void osvp_gles_enable(int);
 extern "C" int osvp_gles_take(const osvp_frame*,void*,decltype(&Warp::receive));
 inline int sourcePixels(void* data,int32_t n,uint8_t* const planes[3],const ptrdiff_t strides[3]){
+    if(!data||!planes||!strides)return 1;
     auto& sample=*static_cast<Job*>(data);
     if(!sample)return 1;
     auto& pair=*sample;
-    int k=n-pair.index;
+    int64_t k=int64_t(n)-pair.index;
     if(k< -1||k>2)return 1;
-    Image frame=k<0?pair.before:k==2?pair.after:pair.source[k];
-    if(!frame)return 1;
-    for(int p=0;p<3;++p){
-        int w=frame->size.w/(p?2:1),h=frame->size.h/(p?2:1);
-        for(int y=0;y<h;y++)memcpy(planes[p]+y*strides[p],frame->plane(p)+y*w,w);
+    Image frame=k<0?pair.before:k==2?pair.after:pair.source[size_t(k)];
+    if(!frame||frame->data.empty())return 1;
+    auto output=foreignBuffer(planes,3);
+    auto pitch=foreignBuffer(strides,3);
+    for(size_t p=0;p<3;++p){
+        const size_t w=size_t(frame->size.w)/(p?2U:1U),h=size_t(frame->size.h)/(p?2U:1U);
+        if(!output[p]||pitch[p]<=0||size_t(pitch[p])<w||size_t(pitch[p])>SIZE_MAX/h)return 1;
+        const size_t stride=size_t(pitch[p]);
+        auto destination=foreignBuffer(output[p],(h-1)*stride+w);
+        auto source=frame->plane(p);
+        for(size_t y=0;y<h;++y){
+            auto row=source.subspan(y*w,w);
+            std::copy(row.begin(),row.end(),destination.subspan(y*stride,w).begin());
+        }
     }
     return 0;
 }

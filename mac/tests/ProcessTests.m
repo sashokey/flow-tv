@@ -104,11 +104,12 @@ static int cancel(void) {
     return 9;
 }
 
-int main(int argc, char **argv) {
+int main(void) {
     @autoreleasepool {
-        if (argc != 2) return 10;
-        if (strcmp(argv[1],"sender") == 0) return sender();
-        if (strcmp(argv[1],"cancel") == 0) return cancel();
-        return finder([NSURL fileURLWithPath:@(argv[1])]);
+        NSArray<NSString *> *arguments = NSProcessInfo.processInfo.arguments;
+        if (arguments.count != 2) return 10;
+        if ([arguments[1] isEqualToString:@"sender"]) return sender();
+        if ([arguments[1] isEqualToString:@"cancel"]) return cancel();
+        return finder([NSURL fileURLWithPath:arguments[1]]);
     }
 }

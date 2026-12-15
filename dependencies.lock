@@ -329,7 +329,7 @@
     "patches/gles.rs.sed": "e4e05152fde4aee401578c5af942be520f5f1ae27ddda1923afb954978dfc6cf",
     "patches/lib.rs.sed": "a95f270b1f407136235072d28e0c61128bd46497e782c575bcec485c2a9259e6",
     "patches/reference.rs.sed": "1c7edf67fa075aa7a750a4205c0477620a084b2ddfd08bad358bfe102e50b953",
-    "scripts/link-player.sh": "387f012d34fd28c5f3313fb8ef4af7561fb35813473ef57a8f1dc2ee27185139",
+    "scripts/link-player.sh": "033b3f14b5ca7b40ae1604d517441a2a4cdf15f7ff6a812f1c1e27dcfd923e30",
     "scripts/patch_project.py": "5a2766817f8274bc15a72444135221f7f6692df403003235106c82dd4e1d68b9",
     "scripts/transform.sh": "f905edb5c38585c9e11b3b3d1331f25251aa23c5133d713e4993c811610edf6a",
     "scripts/verify-engine.py": "95ec81e27415664017423620db019c11b55fc729a272d26080bb515d18a15f72",
@@ -339,7 +339,8 @@
     "scripts/build-engine.sh": "5589666a15adf1cf61214bb2013d6e7298b9b9fa7daebcf4f06004fe88302273",
     "scripts/quality.py": "28f4e3ac75c390c78c4a82f7ba0ae576bc24fcb6892a4c60c0ee5740c4fbcc3f",
     "scripts/java-check.sh": "3024d1b6ba9ac37f98d6ab6656f7f6111e3f9b02b30fbaa58dfd586cae9db1d1",
-    "scripts/android.astub": "fabeb3dce3673eb24dee6ce6be5a80120671450ba0757a18dee254938dda5d86"
+    "scripts/android.astub": "fabeb3dce3673eb24dee6ce6be5a80120671450ba0757a18dee254938dda5d86",
+    "scripts/native-warnings.sh": "edfd34000c0d402f1a1eb65b1a270a0160334728edcf1b94094a9ef6373f73f8"
   },
   "release": {
     "render/flow_shader.h": "25c32dedc3355aebd4f6c78243d2a131f4c518df25bc2711fdc127b8f4057471"

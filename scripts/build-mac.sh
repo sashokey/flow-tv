@@ -1,6 +1,7 @@
 set -euo pipefail
 export PYTHONWARNINGS=error
 cd "$(dirname "$0")/.."
+. scripts/native-warnings.sh
 out=$(python3 -B -Werror -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve())' "$1")
 case "$out/" in "$PWD/"*) exit 2 ;; esac
 . scripts/host-env.sh "$out"
@@ -12,7 +13,7 @@ cp -R "$out"/mac/app/*.lproj "$app/Contents/Resources/"
 python3 -B -Werror scripts/bundle_info.py mac/Info.plist "$app/Contents/Info.plist"
 art=$(mktemp -d "$out/icon.XXXXXXXX")
 mkdir "$art/FlowTV.iconset"
-clang -Wall -Wextra -Werror -fobjc-arc -framework AppKit mac/AppIcon.m -o "$art/render"
+compile_native clang -Wimplicit-retain-self -Warc-repeated-use-of-weak -fobjc-arc -framework AppKit mac/AppIcon.m -o "$art/render"
 "$art/render" "$art/FlowTV.iconset"
 /usr/bin/iconutil -c icns -o "$app/Contents/Resources/FlowTV.icns" "$art/FlowTV.iconset"
 (
@@ -27,7 +28,7 @@ cp -R "$out"/mac/action/*.lproj "$action/Contents/Resources/"
 xcrun actool mac/QuickAction/Assets.xcassets --compile "$action/Contents/Resources" \
     --platform macosx --minimum-deployment-target 27.0 --target-device mac --warnings --errors
 python3 -B -Werror scripts/bundle_info.py mac/QuickAction/Info.plist "$action/Contents/Info.plist"
-clang -Wall -Wextra -Werror -O2 -fobjc-arc -fapplication-extension -framework AppKit -framework Foundation -framework UniformTypeIdentifiers \
+compile_native clang -Wimplicit-retain-self -Warc-repeated-use-of-weak -O2 -fobjc-arc -fapplication-extension -framework AppKit -framework Foundation -framework UniformTypeIdentifiers \
     -Wl,-e,_NSExtensionMain mac/QuickAction/Action.m -o "$action/Contents/MacOS/Play"
 sign_local() {
     rcodesign sign --timestamp-url none --code-signature-flags runtime --p12-file "$FLOW_MAC_STORE" \

@@ -51,7 +51,8 @@ class StrictChecks(unittest.TestCase):
 
     def test_bad_finder_arguments(self) -> None:
         binary = self.base / "finder"
-        result = self.execute("clang", "-Wall", "-Wextra", "-Werror", "-fobjc-arc", "-framework", "AppKit",
+        result = self.execute("bash", "-ec", '. scripts/native-warnings.sh; compile_native clang "$@"',
+                              "test", "-fobjc-arc", "-framework", "AppKit",
                               "-framework", "UniformTypeIdentifiers", "mac/tests/FinderActionTests.m", "-o", binary)
         self.assertEqual(result.returncode, 0, result.stderr)
         movie = self.base / "movie.mkv"
@@ -66,6 +67,39 @@ class StrictChecks(unittest.TestCase):
         result = self.execute("bash", "-c", "cd mac && . ../scripts/mac-env.sh && go build ./internal/platform")
         self.assertIn("unused parameter 'unused_argument'", result.stderr)
         self.assertNotEqual(result.returncode, 0)
+
+    def test_native_diagnostics(self) -> None:
+        source = self.project / "mac/internal/platform/bridge.m"
+        command = ("bash", "-c", "cd mac && . ../scripts/mac-env.sh && go build ./internal/platform")
+        control = self.execute(*command)
+        self.assertEqual(control.returncode, 0, control.stderr)
+        probes = """
+int narrow(long long x) { return x; }
+int *misaligned(char *p) { return (int *)p; }
+int overflow(void) { int values[2] = {0, 0}; return values[2]; }
+int unchecked(int *p) { return p[2]; }
+"""
+        with source.open("a") as stream:
+            stream.write(probes)
+        results = [self.execute(*command)]
+        for compiler in ("clang++", OUT / "tools/android-ndk-r30/toolchains/llvm/prebuilt/darwin-x86_64/bin/armv7a-linux-androideabi34-clang++"):
+            path = self.project / "android/tests/Probe.cpp"
+            path.write_text(probes)
+            results.append(self.execute("bash", "-ec",
+                '. scripts/native-warnings.sh; "$1" -std=c++20 "${native_warnings[@]}" -fsyntax-only "$2"',
+                "test", compiler, path))
+        for result in results:
+            self.assertNotEqual(result.returncode, 0)
+            for warning in ("-Wshorten-64-to-32", "-Wcast-align", "-Warray-bounds", "-Wunsafe-buffer-usage"):
+                self.assertIn(warning, result.stderr)
+
+    def test_native_flags_required(self) -> None:
+        script = self.project / "scripts/native-warnings.sh"
+        self.assertTrue(script.is_file())
+        script.write_text(script.read_text().replace("-Wconversion", ""))
+        weakened = self.execute("bash", "-c", "cd mac && . ../scripts/mac-env.sh")
+        self.assertNotEqual(weakened.returncode, 0)
+        self.assertIn("native-warnings.sh", weakened.stderr)
 
     def test_java_warning(self) -> None:
         source = self.project / "android/tests/Receive.java"

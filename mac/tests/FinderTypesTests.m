@@ -120,15 +120,16 @@ static BOOL testSelectionLimits(NSPredicate *rule, NSURL *movie) {
            delivers(fileProvider(movie, UTTypeMPEG4Movie, NO), nil);
 }
 
-int main(int argc, char **argv) {
+int main(void) {
     @autoreleasepool {
-        if (argc != 3) return 1;
-        NSDictionary *info = [NSDictionary dictionaryWithContentsOfFile:@(argv[1])];
+        NSArray<NSString *> *arguments = NSProcessInfo.processInfo.arguments;
+        if (arguments.count != 3) return 1;
+        NSDictionary *info = [NSDictionary dictionaryWithContentsOfFile:arguments[1]];
         NSString *format = info[@"NSExtension"][@"NSExtensionAttributes"][@"NSExtensionActivationRule"];
         if (!format.length) return 2;
         NSPredicate *rule = [NSPredicate predicateWithFormat:format];
-        NSURL *folder = [NSURL fileURLWithPath:@(argv[2]) isDirectory:YES];
-        NSString *bundlePath = [@(argv[1]) stringByDeletingLastPathComponent].stringByDeletingLastPathComponent;
+        NSURL *folder = [NSURL fileURLWithPath:arguments[2] isDirectory:YES];
+        NSString *bundlePath = [arguments[1] stringByDeletingLastPathComponent].stringByDeletingLastPathComponent;
         BOOL passed = hasMenuPresentation([NSBundle bundleWithPath:bundlePath],
                                           info[@"NSExtension"][@"NSExtensionAttributes"]);
         for (NSString *ext in @[@"mp4", @"mkv", @"mov", @"m4v", @"avi", @"mpg", @"mpeg", @"ts", @"m2ts", @"webm"]) {

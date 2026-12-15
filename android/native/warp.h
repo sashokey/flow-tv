@@ -2,6 +2,15 @@
 #include "timing.h"
 #include <vector>
 #include <array>
+#include <span>
+#include <limits>
+
+template<class T> std::span<T> foreignBuffer(T* address,size_t length){
+    if(!address || length>SIZE_MAX/sizeof(T))return {};
+#pragma clang unsafe_buffer_usage begin
+    return std::span<T>(address,length);
+#pragma clang unsafe_buffer_usage end
+}
 struct GpuParams {
     int algorithm,width,height,cx,cy,pel,blockW,blockH,originX,originY,phase,sad,linear,cubic,ref,offsetX,offsetY;
     float blend;
@@ -15,22 +24,30 @@ struct Warp {
     std::vector<uint8_t> coverage;
     bool usable() const {
         return algorithm==23 && phase==128 && grid.w>0 && grid.h>0 && block.w>0 && block.h>0
-                && xy.size()==size_t(grid.w)*grid.h*4 && extended.size()==xy.size()
-                && coverage.size()==size_t(grid.w)*grid.h*2;
+                && grid.w<=4096 && grid.h<=4096
+                && xy.size()==size_t(grid.w)*size_t(grid.h)*4 && extended.size()==xy.size()
+                && coverage.size()==size_t(grid.w)*size_t(grid.h)*2;
     }
     static void receive(void* handle,const GpuParams* p,const int* grid,const int16_t* data,const uint8_t* masks){
+        if(!handle||!p||!grid||!data||!masks||p->pel!=2)return;
+        auto dimensions=foreignBuffer(grid,2);
+        for(int size:dimensions)if(size<=0||size>4096)return;
+        for(int value:{p->blockW,p->blockH,p->originX,p->originY}){
+            if(value<std::numeric_limits<int>::min()/2||value>std::numeric_limits<int>::max()/2)return;
+        }
         auto& self=*static_cast<Warp*>(handle);
-        if(!p||!grid||!data||!masks||grid[0]<=0||grid[1]<=0||grid[0]>4096||grid[1]>4096||p->pel!=2)return;
-        self.grid={grid[0],grid[1]};self.block={2*p->blockW,2*p->blockH};
+        self.grid={dimensions[0],dimensions[1]};self.block={2*p->blockW,2*p->blockH};
         self.origin={2*p->originX,2*p->originY};
         self.algorithm=p->algorithm;self.phase=p->phase;self.blend=p->blend;
-        int n=grid[0]*grid[1];
+        size_t n=size_t(dimensions[0])*size_t(dimensions[1]);
+        auto vectors=foreignBuffer(data,8*n);
+        auto cover=foreignBuffer(masks,2*n);
         self.xy.resize(n*4);
         self.extended.resize(n*4);
-        self.coverage.assign(masks,masks+2*n);
-        for(int i=0;i<n;++i)for(int c=0;c<4;++c){
-            self.xy[4*i+c]=data[8*i+c]*(2.f/p->pel);
-            self.extended[4*i+c]=data[8*i+4+c]*(2.f/p->pel);
+        self.coverage.assign(cover.begin(),cover.end());
+        for(size_t i=0;i<n;++i)for(size_t c=0;c<4;++c){
+            self.xy[4*i+c]=vectors[8*i+c];
+            self.extended[4*i+c]=vectors[8*i+4+c];
         }
     }
 };

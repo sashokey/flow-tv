@@ -21,7 +21,7 @@ class Movie {
         option("http-header-fields",source.headers());
         option("stream-lavf-o","seekable=1,request_size=4194304,initial_request_size=262144,multiple_requests=1,max_redirects=0");
     }
-    static std::string seconds(int64_t us){return std::to_string(us/1000000.0);}
+    static std::string seconds(int64_t us){return std::to_string(double(us)/1000000.0);}
     static void setNumber(mpv_event_property& item,double& dest){
         if(item.format==MPV_FORMAT_DOUBLE&&item.data)dest=*static_cast<double*>(item.data);
     }

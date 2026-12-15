@@ -44,10 +44,15 @@ class VerifiedSource {
         std::unique_ptr<AVIOContext,decltype(&avio_close)> file(io,avio_close);
         std::vector<uint8_t> data(sampleSize);
         if(avio_size(io)!=length||avio_read(io,data.data(),sampleSize)!=sampleSize)throw std::runtime_error("range");
-        unsigned char digest[32];
-        if(!SHA256(data.data(),data.size(),digest))throw std::runtime_error("digest");
-        char hex[65]={};
-        for(int i=0;i<32;++i)snprintf(hex+i*2,3,"%02x",digest[i]);
+        std::array<unsigned char,32> digest{};
+        if(!SHA256(data.data(),data.size(),digest.data()))throw std::runtime_error("digest");
+        constexpr std::string_view digits="0123456789abcdef";
+        std::string hex;
+        hex.reserve(64);
+        for(auto byte:digest){
+            hex.push_back(digits[byte>>4]);
+            hex.push_back(digits[byte&15]);
+        }
         if(expected!=hex)throw std::runtime_error("mismatch");
     }
 public:
@@ -81,8 +86,9 @@ public:
             auto middle=chunk.find('_');
             if(!alive()||middle==std::string::npos||++verified>6)throw std::runtime_error("source");
             int64_t from=0;
-            auto [last,error]=std::from_chars(chunk.data(),chunk.data()+middle,from);
-            if(error!=std::errc{}||last!=chunk.data()+middle||from<next||from>length-sampleSize)
+            const char* endOffset=&chunk.at(middle);
+            auto [last,error]=std::from_chars(chunk.data(),endOffset,from);
+            if(error!=std::errc{}||last!=endOffset||from<next||from>length-sampleSize)
                 throw std::runtime_error("offset");
             sample(from,chunk.substr(middle+1));
             next=from+sampleSize;

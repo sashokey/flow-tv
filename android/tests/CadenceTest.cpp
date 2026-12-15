@@ -49,18 +49,19 @@ struct Queue {
 
 struct Output {
     std::vector<int> order;
-    void video(const Image& image){order.push_back(2*image->texture);}
-    void render(const Image* pair,const Warp& warp) {
+    void video(const Image& image){order.push_back(2*int(image->texture));}
+    void render(const std::array<Image,2>& pair,const Warp& warp) {
         assert(pair[1]->texture==pair[0]->texture+1);
         assert(warp.phase==128 && warp.algorithm==23);
-        order.push_back(2*pair[0]->texture+1);
+        order.push_back(2*int(pair[0]->texture)+1);
     }
     void swap(){}
 };
 
 Image image(int index, int luma){
     auto frame=std::make_shared<Pixels>(Size{8,8});
-    frame->texture=index;
+    assert(index>=0);
+    frame->texture=uint32_t(index);
     frame->pts=stamp(index,Rate{24000,1001})/1000;
     std::fill(frame->data.begin(),frame->data.end(),luma);
     return frame;
@@ -79,8 +80,8 @@ void testDrain(int n){
     while(timeline.backlog())timeline.show(output,INT64_MAX);
     assert(output.order.size()==size_t(std::max(0,2*n-1)));
     assert(queue.jobs.size()==size_t(std::max(0,n-1)));
-    for(int i=0;i<int(output.order.size());++i)assert(output.order[i]==i);
-    for(int i=0;i<n-1;++i)assert(queue.jobs[i]->position()==2*i+1);
+    for(int i=0;i<int(output.order.size());++i)assert(output.order[size_t(i)]==i);
+    for(int i=0;i<n-1;++i)assert(queue.jobs[size_t(i)]->position()==2*i+1);
 }
 
 void testUniformEveryPair(){
@@ -159,7 +160,7 @@ void testSourceTimedPairs(){
     constexpr Ns shift=1100000000;
     const std::vector<Ns> points={0,40000,60000,80000,100000,161000,240000,280000,360000};
     for(size_t i=0;i<points.size();++i){
-        auto frame=image(i,1);
+        auto frame=image(int(i),1);
         frame->pts=first+points[i];
         if(i+1==points.size())timeline.finish(frame,arrival);
         else timeline.add(frame,arrival);
@@ -187,7 +188,7 @@ void testRoundingPreservesOrder(){
     Sequence timeline({25,1},queue);
     const std::vector<Ns> points={0,80020,80030,119990,119995,200000};
     for(size_t i=0;i<points.size();++i){
-        auto frame=image(i,1);
+        auto frame=image(int(i),1);
         frame->pts=points[i];
         timeline.add(frame,1000000000);
     }
@@ -209,7 +210,7 @@ void testRoundedConstantRate(){
     Rate rate{24000,1001};
     Sequence timeline(rate,queue);
     for(int i=0;i<12;++i){
-        auto frame=image(i,1);
+        auto frame=image(int(i),1);
         frame->pts=(stamp(i,rate)+500000)/1000000*1000;
         if(i==11)timeline.finish(frame,1000000000);
         else timeline.add(frame,1000000000);
@@ -222,7 +223,45 @@ void testRoundedConstantRate(){
     }
 }
 
+bool validPixelStorage(){
+    Pixels image({8,4});
+    assert(image.data.size()==48);
+    assert(image.plane(0).data()==image.data.data());
+    assert(image.plane(1).data()==&image.data.at(32));
+    assert(image.plane(2).data()==&image.data.at(40));
+    for(Size size:{Size{3,4}, Size{4,3}, Size{-2,-2}, Size{0,2}}){
+        try {
+            Pixels invalid(size);
+            return false;
+        } catch(const std::invalid_argument&) {}
+    }
+    return true;
+}
+
+bool validWarpInput(){
+    Warp warp;
+    GpuParams params{};
+    params.pel=2;
+    params.algorithm=23;
+    params.phase=128;
+    params.blockW=params.blockH=8;
+    std::array<int,2> grid{1,1};
+    std::array<int16_t,8> motion{-1,2,-3,4,5,-6,7,-8};
+    std::array<uint8_t,2> masks{9,10};
+    Warp::receive(&warp,&params,grid.data(),motion.data(),masks.data());
+    assert(warp.usable());
+    assert((warp.xy==std::vector<float>{-1,2,-3,4}));
+    assert((warp.extended==std::vector<float>{5,-6,7,-8}));
+    assert((warp.coverage==std::vector<uint8_t>{9,10}));
+    Warp invalid;
+    params.blockW=INT32_MAX;
+    Warp::receive(&invalid,&params,grid.data(),motion.data(),masks.data());
+    return invalid.grid.w==0;
+}
+
 int main(){
+    if(!validPixelStorage())return 21;
+    if(!validWarpInput())return 22;
     testSourceTimedPairs();
     testRoundedConstantRate();
     testRoundingPreservesOrder();

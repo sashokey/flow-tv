@@ -1,9 +1,10 @@
 #import <Foundation/Foundation.h>
-int main(int argc,char **argv){
+int main(void){
  @autoreleasepool {
+    NSArray<NSString *> *arguments = NSProcessInfo.processInfo.arguments;
     int passed=0;
-    for(int i=1;i<argc;++i){
-        NSString *resources=[@(argv[i]) stringByAppendingPathComponent:@"Contents/Resources"];
+    for(NSUInteger i=1;i<arguments.count;++i){
+        NSString *resources=[arguments[i] stringByAppendingPathComponent:@"Contents/Resources"];
         for(NSString *tag in [@"en zh-Hans hi es fr bn pt id ru de ja" componentsSeparatedByString:@" "]){
             NSString *folder=[resources stringByAppendingPathComponent:[tag stringByAppendingString:@".lproj"]];
             NSBundle *bundle=[NSBundle bundleWithPath:folder];

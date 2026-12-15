@@ -13,13 +13,26 @@ struct Pixels {
     int64_t pts=0;
     Size size;
     std::vector<uint8_t> data;
-    explicit Pixels(Size s):size(s),data(s.w*s.h*3/2){}
-    uint8_t* plane(int p){return data.data()+(p?size.w*size.h*(3+p)/4:0);}
+    static size_t storage(Size size){
+        if(!size.w && !size.h)return 0;
+        if(size.w<=0 || size.h<=0 || size.w%2 || size.h%2)throw std::invalid_argument("frame dimensions");
+        const uint64_t area=uint64_t(size.w)*uint64_t(size.h);
+        if(area+area/2>SIZE_MAX)throw std::invalid_argument("frame storage");
+        return size_t(area+area/2);
+    }
+    explicit Pixels(Size s):size(s),data(storage(s)){}
+    std::span<const uint8_t> plane(size_t index)const{
+        const size_t luma=data.size()/3*2;
+        const size_t chroma=luma/4;
+        if(index>2)throw std::out_of_range("plane");
+        return std::span(data).subspan(index?luma+(index-1)*chroma:0,index?chroma:luma);
+    }
 };
 using Image=std::shared_ptr<Pixels>;
 
 struct Pair {
-    Image source[2],before,after;
+    std::array<Image,2> source;
+    Image before,after;
     int index=0;
     Ns due=0;
     Ns halfSpan=0;

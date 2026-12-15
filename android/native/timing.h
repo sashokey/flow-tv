@@ -7,7 +7,7 @@
 struct Size {int w,h;};
 struct Rate {
     int64_t n=0,d=1;
-    double fps() const {return double(n)/d;}
+    double fps() const {return double(n)/double(d);}
 };
 
 inline Size fit(int w,int h,int sw,int sh){
@@ -19,7 +19,7 @@ inline Rate rate(double v){
     if(!std::isfinite(v)||v<1||v>480) return {0,1};
     for(int n:{12000,15000,24000,30000,48000,60000,120000})
         if(std::abs(v-n/1001.)<0.0002) return {n,1001};
-    int a=std::lround(v*1000),g=std::gcd(a,1000);
+    int a=static_cast<int>(std::lround(v*1000)),g=std::gcd(a,1000);
     return {a/g,1000/g};
 }
 using Ns=int64_t;

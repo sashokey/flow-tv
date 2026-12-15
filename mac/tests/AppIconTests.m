@@ -20,16 +20,17 @@ static BOOL hasBrandColors(NSBitmapImageRep *image) {
     return teal > area / 60 && white > area / 60 && navy > area / 5;
 }
 
-int main(int argc, char **argv) {
+int main(void) {
     @autoreleasepool {
-        if (argc != 2 && argc != 3) return 1;
-        NSImage *icon = [NSWorkspace.sharedWorkspace iconForFile:@(argv[1])];
+        NSArray<NSString *> *arguments = NSProcessInfo.processInfo.arguments;
+        if (arguments.count != 2 && arguments.count != 3) return 1;
+        NSImage *icon = [NSWorkspace.sharedWorkspace iconForFile:arguments[1]];
         icon.size = NSMakeSize(512, 512);
         NSBitmapImageRep *image = [NSBitmapImageRep imageRepWithData:icon.TIFFRepresentation];
         if (!image) return 2;
-        if (argc == 3) {
+        if (arguments.count == 3) {
             NSData *png = [image representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
-            if (![png writeToFile:@(argv[2]) atomically:YES]) return 3;
+            if (![png writeToFile:arguments[2] atomically:YES]) return 3;
         }
         if (!hasBrandColors(image)) return 4;
         puts("Workspace resolved the Flow TV icon");

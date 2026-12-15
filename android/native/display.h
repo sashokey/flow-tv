@@ -69,27 +69,32 @@ class Display {
         EGLImageKHR image=nullptr;
         GLuint tex=0;
         GLsync fence=nullptr;
-        int stride=0;
-        void create(EGLDisplay d,int w,int h){
+        size_t stride=0,rows=0;
+        void create(EGLDisplay display,int w,int h){
             AHardwareBuffer_Desc desc{};
-            desc.width=w;desc.height=h;desc.layers=1;
+            check(w>0&&h>0,"buffer size");
+            desc.width=uint32_t(w);desc.height=uint32_t(h);desc.layers=1;
             desc.format=AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM;
             desc.usage=AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN|AHARDWAREBUFFER_USAGE_GPU_COLOR_OUTPUT;
             check(!AHardwareBuffer_allocate(&desc,&buffer),"display");
-            AHardwareBuffer_describe(buffer,&desc);stride=desc.stride;
+            AHardwareBuffer_describe(buffer,&desc);
+            check(desc.stride>=uint32_t(w)&&desc.height>=uint32_t(h)&&desc.stride<=SIZE_MAX/4,"buffer stride");
+            stride=size_t(desc.stride)*4;
+            rows=desc.height;
+            check(rows<=SIZE_MAX/stride,"buffer capacity");
             auto client=(PFNEGLGETNATIVECLIENTBUFFERANDROIDPROC)eglGetProcAddress("eglGetNativeClientBufferANDROID");
             auto createImage=(PFNEGLCREATEIMAGEKHRPROC)eglGetProcAddress("eglCreateImageKHR");
             auto attach=(PFNGLEGLIMAGETARGETTEXTURE2DOESPROC)eglGetProcAddress("glEGLImageTargetTexture2DOES");
             check(client&&createImage&&attach,"display");
-            image=createImage(d,EGL_NO_CONTEXT,EGL_NATIVE_BUFFER_ANDROID,client(buffer),nullptr);
+            image=createImage(display,EGL_NO_CONTEXT,EGL_NATIVE_BUFFER_ANDROID,client(buffer),nullptr);
             check(image,"display");
             glGenTextures(1,&tex);
             glBindTexture(GL_TEXTURE_2D,tex);
             attach(GL_TEXTURE_2D,image);
         }
-        void close(EGLDisplay d){
+        void close(EGLDisplay display){
             if(fence)glDeleteSync(fence);
-            if(image)((PFNEGLDESTROYIMAGEKHRPROC)eglGetProcAddress("eglDestroyImageKHR"))(d,image);
+            if(image)((PFNEGLDESTROYIMAGEKHRPROC)eglGetProcAddress("eglDestroyImageKHR"))(display,image);
             if(buffer)AHardwareBuffer_release(buffer);
         }
         Image copy(Size size){
@@ -97,14 +102,25 @@ class Display {
             check(done==GL_ALREADY_SIGNALED||done==GL_CONDITION_SATISFIED,"display");
             glDeleteSync(fence);fence=nullptr;
             auto im=std::make_shared<Pixels>(size);
+            const size_t width=size_t(size.w),height=size_t(size.h)*3/2;
+            check(width<=stride&&height<=rows,"buffer dimensions");
             void* data=nullptr;
             check(!AHardwareBuffer_lock(buffer,AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN,-1,nullptr,&data),"display");
-            for(int y=0;y<size.h*3/2;y++)memcpy(im->data.data()+y*size.w,(uint8_t*)data+y*stride*4,size.w);
+            auto bytes=foreignBuffer(static_cast<const uint8_t*>(data),height*stride);
+            if(!bytes.empty()){
+                auto pixels=std::span(im->data);
+                for(size_t y=0;y<height;++y){
+                    auto row=bytes.subspan(y*stride,width);
+                    std::copy(row.begin(),row.end(),pixels.subspan(y*width,width).begin());
+                }
+            }
             AHardwareBuffer_unlock(buffer,nullptr);
+            check(!bytes.empty(),"buffer data");
             return im;
         }
-    } transfer[2];
-    int turn=0;
+    };
+    std::array<Shared,2> transfer{};
+    size_t turn=0;
     GLuint shader(GLenum type,const char* code){
         GLuint id=glCreateShader(type);
         glShaderSource(id,1,&code,nullptr);
@@ -122,7 +138,7 @@ void main(){
     uv=p;
     gl_Position=vec4(p*2.-1.,0.,1.);
 })";
-        if(strncmp(body,"#version 310",12)==0)vertex.replace(9,3,"310");
+        if(std::string_view(body).starts_with("#version 310"))vertex.replace(9,3,"310");
         GLuint vert=shader(GL_VERTEX_SHADER,vertex.c_str());
         GLuint frag=shader(GL_FRAGMENT_SHADER,body);
         GLuint id=glCreateProgram();
@@ -288,7 +304,7 @@ public:
         glViewport(0,0,w,h);
         glUseProgram(reduce);
         glBindTexture(GL_TEXTURE_2D,slot->id);
-        glUniform2f(glGetUniformLocation(reduce,"size"),half.w,half.h);
+        glUniform2f(glGetUniformLocation(reduce,"size"),float(half.w),float(half.h));
         glDrawArrays(GL_TRIANGLES,0,3);
         next.fence=glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE,0);
         check(next.fence,"fence");
@@ -369,7 +385,7 @@ void main(){
         warpProgram=program(shaderText.c_str());
     }
 
-    void render(const Image* images,const Warp& w){
+    void render(const std::array<Image,2>& images,const Warp& w){
         glUseProgram(warpProgram);
         glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,images[0]->texture);
         glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,images[1]->texture);
@@ -383,10 +399,10 @@ void main(){
         textureParams(GL_TEXTURE_2D);
         glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA16F,w.grid.w,w.grid.h,0,GL_RGBA,GL_FLOAT,w.xy.data());
         auto location=[&](const char* name){return glGetUniformLocation(warpProgram,name);};
-        glUniform2f(location("size"),canvas.w,canvas.h);
-        float sx=canvas.w/(2.f*buffers.w),sy=canvas.h/(2.f*buffers.h);
-        glUniform2f(location("blockSize"),w.block.w*sx,w.block.h*sy);
-        glUniform2f(location("origin"),w.origin.w*sx,w.origin.h*sy);
+        glUniform2f(location("size"),float(canvas.w),float(canvas.h));
+        float sx=float(canvas.w)/(2.f*float(buffers.w)),sy=float(canvas.h)/(2.f*float(buffers.h));
+        glUniform2f(location("blockSize"),float(w.block.w)*sx,float(w.block.h)*sy);
+        glUniform2f(location("origin"),float(w.origin.w)*sx,float(w.origin.h)*sy);
         glUniform1f(location("time"),float(w.phase)/256);
         present([&]{
             viewport(canvas);
