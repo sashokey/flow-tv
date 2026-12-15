@@ -8,12 +8,20 @@ static NSString *text(NSString *key) {
 @interface Application : NSObject <NSApplicationDelegate>
 @property(nonatomic,strong) NSCondition *lock;
 @property(nonatomic) BOOL receivedDocument;
+@property(nonatomic) NSUInteger pending;
 @property(nonatomic,strong) NSMutableArray<NSString *> *events;
 @end
 
 static Application *application;
 
+void finishSelection(void) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (--application.pending == 0) [NSApp terminate:nil];
+    });
+}
+
 void *beginActivity(void) {
+    dispatch_async(dispatch_get_main_queue(), ^{ ++application.pending; });
     @autoreleasepool {
         id token = [NSProcessInfo.processInfo beginActivityWithOptions:NSActivityUserInitiated | NSActivityIdleSystemSleepDisabled
             reason:text(@"play")];
@@ -24,11 +32,13 @@ void *beginActivity(void) {
 void endActivity(void *token) {
     @autoreleasepool {
         [NSProcessInfo.processInfo endActivity:(__bridge_transfer id)token];
+        finishSelection();
     }
 }
 
 @implementation Application
 - (void)enqueue:(NSString *)value {
+    ++self.pending;
     [self.lock lock];
     [self.events addObject:value];
     [self.lock signal];

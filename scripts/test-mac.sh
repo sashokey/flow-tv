@@ -11,6 +11,12 @@ trap 'rm -rf "$temp"' EXIT
 clang -Wall -Wextra -Werror -fobjc-arc -framework AppKit -framework UniformTypeIdentifiers mac/tests/FinderActionTests.m -o "$temp/finder-tests"
 touch "$temp/File with spaces.mkv"
 "$temp/finder-tests" "$temp/File with spaces.mkv"
+clang -Wall -Wextra -Werror -fobjc-arc -framework AppKit -framework UniformTypeIdentifiers mac/tests/ProcessTests.m -o "$temp/process-tests"
+"$temp/process-tests" sender
+handoff=$("$temp/process-tests" "$temp/File with spaces.mkv")
+test "$handoff" = "last request"
+cancellation=$("$temp/process-tests" cancel)
+test "$cancellation" = "cancelled"
 python3 -B -Werror mac/tests/test_bundle.py "${1:-$OUT}"
 clang -Wall -Wextra -Werror -fobjc-arc -framework Foundation mac/tests/ResourceTests.m -o "$temp/resources"
 app="${1:-$OUT}/Flow TV.app"

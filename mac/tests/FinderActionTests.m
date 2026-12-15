@@ -26,7 +26,7 @@
 @property (nonatomic,strong) NSMutableArray<NSURL *> *opened;
 @end
 @implementation CapturedAction
-- (void)open:(NSURL *)url { if (url) [self.opened addObject:url]; }
+- (void)open:(NSURL *)url context:(NSExtensionContext *)context { if (url) [self.opened addObject:url]; }
 @end
 
 static int testProviderCallbacks(NSURL *movie) {

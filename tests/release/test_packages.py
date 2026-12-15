@@ -21,7 +21,7 @@ def execute(*command: str | Path) -> bytes:
 
 
 def check_version(info: dict[str, str]) -> None:
-    if (info["CFBundleVersion"],info["CFBundleShortVersionString"]) != ("1.7.2","1.7.2"):
+    if (info["CFBundleVersion"],info["CFBundleShortVersionString"]) != ("1.8.1","1.8.1"):
         raise ValueError("version")
 
 
@@ -73,7 +73,7 @@ class Packages(unittest.TestCase):
         with self.assertRaises(ValueError):
             check_identity("0"*64,"1"*64)
         with self.assertRaises(ValueError):
-            check_version(dict(CFBundleVersion="1.1.1",CFBundleShortVersionString="1.7.2"))
+            check_version(dict(CFBundleVersion="1.1.1",CFBundleShortVersionString="1.8.1"))
 
 
 if __name__ == "__main__":

@@ -10,6 +10,7 @@ char *translateString(const char *key, const char *argument);
 char *translateCount(const char *key, int count);
 void runApplication(void);
 char *nextSelection(void);
+void finishSelection(void);
 int selectTV(const char *names);
 char *pairCode(void);
 int notice(const char *key, const char *name);

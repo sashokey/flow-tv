@@ -18,9 +18,9 @@
 @end
 
 @implementation ObservedAction
-- (void)open:(NSURL *)url {
+- (void)open:(NSURL *)url context:(NSExtensionContext *)context {
     if (!url) {
-        [super open:nil];
+        [super open:nil context:context];
         return;
     }
     self.opened++;

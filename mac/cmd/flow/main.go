@@ -145,10 +145,15 @@ func report(err error) {
 	}
 }
 
+func finishSelection(err error) {
+	report(err)
+	platform.FinishSelection()
+}
+
 func run() {
 	controller := remote.New(platform.FileStore{Account: "remote"}, platform.Discover, platform.Text("app_name"))
 	var pairing sync.Mutex
-	files := &movies{report: report}
+	files := &movies{report: finishSelection}
 	files.prepare = func(ctx context.Context) error {
 		pairing.Lock()
 		defer pairing.Unlock()
@@ -170,15 +175,22 @@ func run() {
 	for {
 		selection := platform.Next()
 		if selection == "" {
-			go func() { pairing.Lock(); defer pairing.Unlock(); showSetup(controller) }()
+			go func() {
+				defer platform.FinishSelection()
+				pairing.Lock()
+				defer pairing.Unlock()
+				showSetup(controller)
+			}()
 			continue
 		}
 		uri, err := url.Parse(selection)
 		if err != nil {
-			report(errInvalidFile)
+			finishSelection(errInvalidFile)
 			continue
 		}
-		report(files.OpenMovie(context.Background(), uri))
+		if err := files.OpenMovie(context.Background(), uri); err != nil {
+			finishSelection(err)
+		}
 	}
 }
 

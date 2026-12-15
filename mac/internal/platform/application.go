@@ -21,7 +21,8 @@ func Run(work func()) {
 	go work()
 	C.runApplication()
 }
-func Next() string { return takeString(C.nextSelection()) }
+func FinishSelection() { C.finishSelection() }
+func Next() string     { return takeString(C.nextSelection()) }
 
 func Select(items []remote.TV) (remote.TV, error) {
 	names := make([]string, len(items))
