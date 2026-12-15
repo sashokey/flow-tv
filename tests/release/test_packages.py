@@ -21,7 +21,7 @@ def execute(*command):
 
 
 def check_version(info):
-    if (info["CFBundleVersion"],info["CFBundleShortVersionString"]) != ("1.5.2","1.5.2"):
+    if (info["CFBundleVersion"],info["CFBundleShortVersionString"]) != ("1.5.3","1.5.3"):
         raise ValueError("version")
 
 
@@ -72,7 +72,7 @@ class Packages(unittest.TestCase):
         with self.assertRaises(ValueError):
             check_identity("0"*64,"1"*64)
         with self.assertRaises(ValueError):
-            check_version(dict(CFBundleVersion="1.1.1",CFBundleShortVersionString="1.5.2"))
+            check_version(dict(CFBundleVersion="1.1.1",CFBundleShortVersionString="1.5.3"))
 
 
 if __name__ == "__main__":

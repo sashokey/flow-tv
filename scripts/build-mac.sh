@@ -23,6 +23,8 @@ action="$app/Contents/PlugIns/Play.appex"
 python3 -B scripts/localize.py --out "$out"
 mkdir -p "$action/Contents/MacOS" "$action/Contents/Resources"
 cp -R "$out"/mac/action/*.lproj "$action/Contents/Resources/"
+xcrun actool mac/QuickAction/Assets.xcassets --compile "$action/Contents/Resources" \
+    --platform macosx --minimum-deployment-target 27.0 --target-device mac --warnings --errors
 python3 -B scripts/bundle_info.py mac/QuickAction/Info.plist "$action/Contents/Info.plist"
 clang -Werror=deprecated-declarations -O2 -fobjc-arc -fapplication-extension -framework AppKit -framework Foundation -framework UniformTypeIdentifiers \
     -Wl,-e,_NSExtensionMain mac/QuickAction/Action.m -o "$action/Contents/MacOS/Play"

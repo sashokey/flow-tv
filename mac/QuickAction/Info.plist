@@ -7,8 +7,8 @@
     <key>CFBundleDisplayName</key><string>{{finder_play_on_tv}}</string>
     <key>CFBundlePackageType</key><string>XPC!</string>
     <key>CFBundleDevelopmentRegion</key><string>en</string>
-    <key>CFBundleShortVersionString</key><string>1.5.2</string>
-    <key>CFBundleVersion</key><string>1.5.2</string>
+    <key>CFBundleShortVersionString</key><string>1.5.3</string>
+    <key>CFBundleVersion</key><string>1.5.3</string>
     <key>NSExtension</key>
     <dict>
         <key>NSExtensionPointIdentifier</key><string>com.apple.services</string>
@@ -17,7 +17,7 @@
         <dict>
             <key>NSExtensionServiceRoleType</key><string>NSExtensionServiceRoleTypeViewer</string>
             <key>NSExtensionServiceAllowsFinderPreviewItem</key><true/>
-            <key>NSExtensionServiceFinderPreviewIconName</key><string>NSTouchBarPlayTemplate</string>
+            <key>NSExtensionServiceFinderPreviewIconName</key><string>PlayTemplate</string>
             <key>NSExtensionServiceAllowsTouchBarItem</key><true/>
             <key>NSExtensionServiceTouchBarIconName</key><string>NSTouchBarPlayTemplate</string>
             <key>NSExtensionActivationRule</key>

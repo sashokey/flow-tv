@@ -1,0 +1,15 @@
+{
+  "images": [
+    { "idiom": "mac", "filename": "Play.svg" },
+    {
+      "idiom": "mac",
+      "filename": "PlayDark.svg",
+      "appearances": [{ "appearance": "luminosity", "value": "dark" }]
+    }
+  ],
+  "info": { "author": "xcode", "version": 1 },
+  "properties": {
+    "preserves-vector-representation": true,
+    "template-rendering-intent": "template"
+  }
+}

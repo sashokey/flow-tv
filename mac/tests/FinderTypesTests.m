@@ -56,13 +56,34 @@ static NSItemProvider *fileProvider(NSURL *url, UTType *type, BOOL inPlace) {
                                             coordinated:NO visibility:NSItemProviderRepresentationVisibilityAll];
 }
 
-static BOOL hasMenuPresentation(NSDictionary *attributes) {
+static BOOL hasVisiblePlayIcon(NSBundle *bundle, NSString *name, NSAppearanceName appearance, BOOL dark) {
+    __block BOOL visible = NO;
+    [[NSAppearance appearanceNamed:appearance] performAsCurrentDrawingAppearance:^{
+        NSImage *icon = [bundle imageForResource:name] ?: [NSImage imageNamed:name];
+        if (!icon.isTemplate) return;
+        NSBitmapImageRep *bitmap = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL
+            pixelsWide:32 pixelsHigh:32 bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES
+            isPlanar:NO colorSpaceName:NSDeviceRGBColorSpace bytesPerRow:0 bitsPerPixel:0];
+        [NSGraphicsContext saveGraphicsState];
+        NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithBitmapImageRep:bitmap];
+        [icon drawInRect:NSMakeRect(0, 0, 32, 32)];
+        [NSGraphicsContext restoreGraphicsState];
+        NSColor *center = [[bitmap colorAtX:16 y:16] colorUsingColorSpace:NSColorSpace.genericGrayColorSpace];
+        visible = center.alphaComponent > 0.9 && [bitmap colorAtX:0 y:0].alphaComponent < 0.1 &&
+                  (dark ? center.whiteComponent > 0.8 : center.whiteComponent < 0.2);
+        printf("Finder %s brightness %.2f\n", appearance.UTF8String, center.whiteComponent);
+    }];
+    return visible;
+}
+
+static BOOL hasMenuPresentation(NSBundle *bundle, NSDictionary *attributes) {
     NSString *finder = attributes[@"NSExtensionServiceFinderPreviewIconName"];
     NSString *touchBar = attributes[@"NSExtensionServiceTouchBarIconName"];
     BOOL role = [attributes[@"NSExtensionServiceRoleType"] isEqualToString:@"NSExtensionServiceRoleTypeViewer"];
     BOOL preview = [attributes[@"NSExtensionServiceAllowsFinderPreviewItem"] boolValue];
     BOOL touch = [attributes[@"NSExtensionServiceAllowsTouchBarItem"] boolValue];
-    BOOL finderIcon = finder.length && [NSImage imageNamed:finder].isTemplate;
+    BOOL finderIcon = finder.length && hasVisiblePlayIcon(bundle, finder, NSAppearanceNameAqua, NO) &&
+                      hasVisiblePlayIcon(bundle, finder, NSAppearanceNameDarkAqua, YES);
     BOOL touchIcon = touchBar.length && [NSImage imageNamed:touchBar].isTemplate;
     printf("Viewer=%d preview=%d template=%d touch=%d touchTemplate=%d\n",
            role, preview, finderIcon, touch, touchIcon);
@@ -107,7 +128,9 @@ int main(int argc, char **argv) {
         if (!format.length) return 2;
         NSPredicate *rule = [NSPredicate predicateWithFormat:format];
         NSURL *folder = [NSURL fileURLWithPath:@(argv[2]) isDirectory:YES];
-        BOOL passed = hasMenuPresentation(info[@"NSExtension"][@"NSExtensionAttributes"]);
+        NSString *bundlePath = [@(argv[1]) stringByDeletingLastPathComponent].stringByDeletingLastPathComponent;
+        BOOL passed = hasMenuPresentation([NSBundle bundleWithPath:bundlePath],
+                                          info[@"NSExtension"][@"NSExtensionAttributes"]);
         for (NSString *ext in @[@"mp4", @"mkv", @"mov", @"m4v", @"avi", @"mpg", @"mpeg", @"ts", @"m2ts", @"webm"]) {
             NSString *file = [@"Local movie 01" stringByAppendingPathExtension:ext];
             NSURL *url = [folder URLByAppendingPathComponent:file];
