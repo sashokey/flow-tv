@@ -10,6 +10,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/base64"
+	"errors"
 	"io"
 	"log"
 	"math/big"
@@ -58,7 +59,11 @@ func listen(local, remote netip.Addr) (*endpoint, error) {
 		return nil, e
 	}
 	ep := &endpoint{listener: listener, cert: cert, remote: remote}
-	ep.Endpoint = listener.Addr().(*net.TCPAddr).AddrPort()
+	address, ok := listener.Addr().(*net.TCPAddr)
+	if !ok || address == nil {
+		return nil, errors.Join(errInvalid, listener.Close())
+	}
+	ep.Endpoint = address.AddrPort()
 	ep.Certificate = sha256.Sum256(cert.Leaf.Raw)
 	ep.Expires = time.Now().Add(45 * time.Second)
 	rand.Read(ep.Nonce[:])
@@ -86,7 +91,11 @@ func (ep *endpoint) serve(ctx context.Context, handle http.HandlerFunc) <-chan e
 	go func() { done <- ep.server.Serve(socket) }()
 	return done
 }
-func (ep *endpoint) close() {
-	ep.server.Close()
-	ep.listener.Close()
+func (ep *endpoint) close() error {
+	serverErr := ep.server.Close()
+	listenerErr := ep.listener.Close()
+	if errors.Is(listenerErr, net.ErrClosed) {
+		return serverErr
+	}
+	return errors.Join(serverErr, listenerErr)
 }

@@ -11,6 +11,7 @@ import (
 	"crypto/x509"
 	"encoding/binary"
 	"encoding/hex"
+	"errors"
 	"io"
 	"math/big"
 	"net"
@@ -19,9 +20,41 @@ import (
 	"os"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 )
+
+func checkClose(t *testing.T, item io.Closer) {
+	t.Helper()
+	if err := item.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
+		if _, ok := item.(*tls.Conn); ok && (errors.Is(err, syscall.EPIPE) || errors.Is(err, syscall.ECONNRESET)) {
+			return
+		}
+		t.Error(err)
+	}
+}
+
+type disconnectedPeer struct{ net.Conn }
+
+func (c disconnectedPeer) Close() error {
+	return errors.Join(syscall.EPIPE, c.Conn.Close())
+}
+
+func TestAcknowledgedControlDisconnect(t *testing.T) {
+	local, peer := net.Pipe()
+	checkClose(t, peer)
+	control := &Control{channel: &channel{Conn: disconnectedPeer{local}}}
+	if err := control.Finish(nil); err != nil {
+		t.Fatal("control disconnect revoked the completed request", err)
+	}
+	if !errors.Is(control.Close(), syscall.EPIPE) {
+		t.Fatal("lost the cleanup error")
+	}
+	if err := control.Finish(ErrNegotiation); !errors.Is(err, ErrNegotiation) || !errors.Is(err, syscall.EPIPE) {
+		t.Fatal("failed negotiation must keep both errors")
+	}
+}
 
 type memoryVault struct{ data []byte }
 
@@ -55,23 +88,36 @@ func (s *receiver) endpoint(t *testing.T, run func(*tls.Conn)) netip.AddrPort {
 	if e != nil {
 		t.Fatal(e)
 	}
-	t.Cleanup(func() { server.Close() })
+	t.Cleanup(func() { checkClose(t, server) })
 	go func() {
 		for {
 			conn, e := server.Accept()
 			if e != nil {
 				return
 			}
+			secure, ok := conn.(*tls.Conn)
+			if !ok || secure == nil {
+				checkClose(t, conn)
+				t.Error("expected TLS")
+				return
+			}
 			go func(c *tls.Conn) {
-				defer c.Close()
-				c.SetDeadline(time.Now().Add(4 * time.Second))
+				defer checkClose(t, c)
+				if err := c.SetDeadline(time.Now().Add(4 * time.Second)); err != nil {
+					t.Error(err)
+					return
+				}
 				if c.Handshake() == nil {
 					run(c)
 				}
-			}(conn.(*tls.Conn))
+			}(secure)
 		}
 	}()
-	return server.Addr().(*net.TCPAddr).AddrPort()
+	addr, err := netip.ParseAddrPort(server.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return addr
 }
 
 func packet(r *bufio.Reader) []byte {
@@ -85,26 +131,43 @@ func packet(r *bufio.Reader) []byte {
 	}
 	return payload
 }
-func respond(c *tls.Conn, data string) {
-	msg, _ := hex.DecodeString(data)
-	c.Write(append(binary.AppendUvarint(nil, uint64(len(msg))), msg...))
+func respond(c *tls.Conn, data string) bool {
+	msg, err := hex.DecodeString(data)
+	if err != nil {
+		panic(err)
+	}
+	_, err = c.Write(append(binary.AppendUvarint(nil, uint64(len(msg))), msg...))
+	return err == nil
 }
 func (s *receiver) pair(c *tls.Conn) {
 	r := bufio.NewReader(c)
 	if !bytes.Contains(packet(r), []byte("atvremote")) {
 		return
 	}
-	respond(c, "080210c8015a00")
+	if !respond(c, "080210c8015a00") {
+		return
+	}
 	if !bytes.Contains(packet(r), []byte{0xa2, 1, 8, 10, 4, 8, 3, 16, 6, 24, 1}) {
 		return
 	}
-	respond(c, "080210c801a201081204080310061802")
+	if !respond(c, "080210c801a201081204080310061802") {
+		return
+	}
 	if !bytes.Contains(packet(r), []byte{0xf2, 1, 8, 10, 4, 8, 3, 16, 6, 16, 1}) {
 		return
 	}
-	respond(c, "080210c801fa0100")
-	client := c.ConnectionState().PeerCertificates[0].PublicKey.(*rsa.PublicKey)
-	server := s.identity.PrivateKey.(*rsa.PrivateKey)
+	if !respond(c, "080210c801fa0100") {
+		return
+	}
+	certs := c.ConnectionState().PeerCertificates
+	if len(certs) == 0 || certs[0] == nil {
+		return
+	}
+	client, ok := certs[0].PublicKey.(*rsa.PublicKey)
+	server, valid := s.identity.PrivateKey.(*rsa.PrivateKey)
+	if !ok || !valid || client == nil || server == nil {
+		return
+	}
 	h := sha256.New()
 	for _, key := range []*rsa.PublicKey{client, &server.PublicKey} {
 		h.Write(key.N.Bytes())
@@ -116,7 +179,9 @@ func (s *receiver) pair(c *tls.Conn) {
 	digest := h.Sum(nil)
 	s.code <- []byte(hex.EncodeToString(append([]byte{digest[0]}, entropy...)))
 	if bytes.Equal(packet(r), append([]byte{8, 2, 16, 200, 1, 194, 2, 34, 10, 32}, digest...)) {
-		respond(c, "080210c801ca02220a20"+hex.EncodeToString(digest))
+		if !respond(c, "080210c801ca02220a20"+hex.EncodeToString(digest)) {
+			return
+		}
 	}
 }
 func parseAppLink(data []byte) (string, bool) {
@@ -135,19 +200,27 @@ func parseAppLink(data []byte) (string, bool) {
 }
 func (s *receiver) control(c *tls.Conn) {
 	r := bufio.NewReader(c)
-	respond(c, "0a0308ff07")
+	if !respond(c, "0a0308ff07") {
+		return
+	}
 	if !bytes.Contains(packet(r), []byte{8, 161, 4}) {
 		return
 	}
-	respond(c, "1200")
+	if !respond(c, "1200") {
+		return
+	}
 	if !bytes.Equal(packet(r), []byte{18, 3, 8, 161, 4}) {
 		return
 	}
-	respond(c, "4202082a")
+	if !respond(c, "4202082a") {
+		return
+	}
 	if !bytes.Equal(packet(r), []byte{74, 2, 8, 42}) {
 		return
 	}
-	respond(c, "c202020801")
+	if !respond(c, "c202020801") {
+		return
+	}
 	for {
 		p := packet(r)
 		if len(p) < 5 {
@@ -195,11 +268,14 @@ func TestRemoteIdentity(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	defer control.Close()
+	defer checkClose(t, control)
 	if control.ID != peer.ID || control.Remote != after.Control {
 		t.Fatal("wrong endpoint")
 	}
-	link, _ := url.Parse("flowtv://play/v1?test")
+	link, parseErr := url.Parse("flowtv://play/v1?test")
+	if parseErr != nil {
+		t.Fatal(parseErr)
+	}
 	if e = control.Send(link); e != nil {
 		t.Fatal(e)
 	}
@@ -247,7 +323,10 @@ func TestLaunchCommand(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	link, _ := url.Parse("flowtv://play/v1?test")
+	link, parseErr := url.Parse("flowtv://play/v1?test")
+	if parseErr != nil {
+		t.Fatal(parseErr)
+	}
 	if e = client.Launch(ctx, peer, link); e != nil {
 		t.Fatal(e)
 	}
@@ -275,7 +354,7 @@ func TestLaunchLengths(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	defer ctl.Close()
+	defer checkClose(t, ctl)
 	transfer := func(raw string) string {
 		link, e := url.Parse(raw)
 		if e != nil || ctl.Send(link) != nil {
@@ -316,7 +395,11 @@ func TestLaunchLengths(t *testing.T) {
 
 func TestTimeoutAndDisconnect(t *testing.T) {
 	tv := newReceiver(t)
-	for _, run := range []func(*tls.Conn){func(*tls.Conn) {}, func(c *tls.Conn) { io.Copy(io.Discard, c) }} {
+	for _, run := range []func(*tls.Conn){func(*tls.Conn) {}, func(c *tls.Conn) {
+		if _, err := io.Copy(io.Discard, c); err != nil && !errors.Is(err, net.ErrClosed) {
+			t.Error(err)
+		}
+	}} {
 		ctx, client, store := env(t)
 		ctx, cancel := context.WithTimeout(ctx, 300*time.Millisecond)
 		_, e := client.Pair(ctx, TV{Pairing: tv.endpoint(t, run)}, tv.prompt)
@@ -350,18 +433,26 @@ func TestActiveWithoutPowerEvent(t *testing.T) {
 			mask := byte(129)
 			if powerSupported {
 				mask = 161
-				respond(conn, "0a0308ff07")
+				if !respond(conn, "0a0308ff07") {
+					return
+				}
 			} else {
-				respond(conn, "0a03088104")
+				if !respond(conn, "0a03088104") {
+					return
+				}
 			}
 			if !bytes.Contains(packet(r), []byte{8, mask, 4}) {
 				return
 			}
-			respond(conn, "1200")
+			if !respond(conn, "1200") {
+				return
+			}
 			if !bytes.Equal(packet(r), []byte{18, 3, 8, mask, 4}) {
 				return
 			}
-			respond(conn, "4202082a")
+			if !respond(conn, "4202082a") {
+				return
+			}
 			if !bytes.Equal(packet(r), []byte{74, 2, 8, 42}) {
 				return
 			}
@@ -374,7 +465,10 @@ func TestActiveWithoutPowerEvent(t *testing.T) {
 			t.Fatal(err)
 		}
 		bounded, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
-		link, _ := url.Parse("flowtv://play/v1?d=verified")
+		link, parseErr := url.Parse("flowtv://play/v1?d=verified")
+		if parseErr != nil {
+			t.Fatal(parseErr)
+		}
 		err = controller.Launch(bounded, peer, link)
 		cancel()
 		if err != nil {
@@ -393,14 +487,18 @@ func TestActiveWithoutPowerEvent(t *testing.T) {
 
 func TestConnectedButUnsupported(t *testing.T) {
 	tv := newReceiver(t)
-	info := TV{Name: "Screen", Pairing: tv.endpoint(t, tv.pair), Control: tv.endpoint(t, func(c *tls.Conn) { respond(c, "0a020821") })}
+	info := TV{Name: "Screen", Pairing: tv.endpoint(t, tv.pair), Control: tv.endpoint(t, func(c *tls.Conn) {
+		if !respond(c, "0a020821") {
+			t.Error("could not send negotiation reply")
+		}
+	})}
 	ctx, controller, _ := env(t, info)
 	peer, err := controller.Pair(ctx, info, tv.prompt)
 	if err != nil {
 		t.Fatal(err)
 	}
 	_, err = controller.Connect(ctx, peer)
-	if err == nil || err == ErrUnavailable {
+	if err == nil || errors.Is(err, ErrUnavailable) {
 		t.Fatal("incorrect discovery error for reachable device")
 	}
 }
@@ -424,7 +522,7 @@ func TestFreshDiscoveryOnMissedAdvertisement(t *testing.T) {
 	if err != nil {
 		t.Fatal("failed to rediscover paired identity after missed advertisement")
 	}
-	defer ctl.Close()
+	defer checkClose(t, ctl)
 	if ctl.Remote != info.Control || ctl.ID != peer.ID || scans != 2 {
 		t.Fatal("incorrect discovery retry")
 	}
@@ -452,7 +550,7 @@ func TestRedetectAfterAddressChange(t *testing.T) {
 	if err != nil {
 		t.Fatal("old address prevented identity recovery")
 	}
-	defer ctl.Close()
+	defer checkClose(t, ctl)
 	if ctl.Remote != target.Control || ctl.ID != peer.ID || foreign.links.Load() != 0 {
 		t.Fatal("trusted stale address")
 	}
@@ -462,7 +560,7 @@ func TestNoDiscoveryWhenCanceled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	client := New(new(memoryVault), func(context.Context) ([]TV, error) { t.Fatal("discovery after cancellation"); return nil, nil }, "test")
-	if _, err := client.Connect(ctx, Peer{}); err != context.Canceled {
+	if _, err := client.Connect(ctx, Peer{}); !errors.Is(err, context.Canceled) {
 		t.Fatal("expected canceled")
 	}
 }
@@ -486,7 +584,7 @@ func TestBindingSurvivesReconnect(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	defer control.Close()
+	defer checkClose(t, control)
 	if control.Receiver != proof {
 		t.Fatal("receiver binding missing after reconnect")
 	}
@@ -507,7 +605,7 @@ func TestSetupRetriesLateAnnouncement(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err = c.Find(ctx); err != context.Canceled || scans != 2 {
+	if _, err = c.Find(ctx); !errors.Is(err, context.Canceled) || scans != 2 {
 		t.Fatal("stale discovery")
 	}
 }
@@ -524,7 +622,7 @@ func TestSelectedTVNeedsNoSecondAdvertisement(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer connection.Close()
+	defer checkClose(t, connection)
 	if connection.ID != peer.ID || connection.Remote != selected.Control {
 		t.Fatal("unverified selection")
 	}
@@ -541,7 +639,7 @@ func TestSelectedAddressReassigned(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer connection.Close()
+	defer checkClose(t, connection)
 	if connection.Remote != target.Control || wrong.links.Load() != 0 {
 		t.Fatal("stale address trusted")
 	}

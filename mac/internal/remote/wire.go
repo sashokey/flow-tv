@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"sync"
 	"time"
 )
 
@@ -49,22 +50,40 @@ func decode(raw []byte) (message, error) {
 			if value > uint64(r.Len()) {
 				return message{}, errProtocol
 			}
-			m.bodies[id] = rBytes(raw, r, int(value))
+			start := len(raw) - r.Len()
+			if _, err := r.Seek(int64(value), io.SeekCurrent); err != nil {
+				return message{}, errProtocol
+			}
+			m.bodies[id] = raw[start : start+int(value)]
 		default:
 			return message{}, errProtocol
 		}
 	}
 	return m, nil
 }
-func rBytes(data []byte, r *bytes.Reader, n int) []byte {
-	start := len(data) - r.Len()
-	r.Seek(int64(n), io.SeekCurrent)
-	return data[start : start+n]
-}
 
 type channel struct {
 	net.Conn
-	reader *bufio.Reader
+	reader   *bufio.Reader
+	once     sync.Once
+	closeErr error
+}
+
+func (c *channel) shutdown() {
+	c.once.Do(func() { c.closeErr = c.Conn.Close() })
+}
+
+func (c *channel) Close() error {
+	c.shutdown()
+	return c.closeErr
+}
+
+func (c *channel) Finish(result error) error {
+	c.shutdown()
+	if result != nil && c.closeErr != nil {
+		return errors.Join(result, c.closeErr)
+	}
+	return result
 }
 
 func (c *channel) read() (message, error) {

@@ -65,7 +65,7 @@ func (c *Control) negotiate() error {
 	return errProtocol
 }
 func (c *Control) keepAlive() {
-	defer c.Close()
+	defer c.shutdown()
 	for {
 		m, e := c.read()
 		if e != nil || m.bodies[3] != nil {
@@ -87,6 +87,5 @@ func (c *Controller) Launch(ctx context.Context, peer Peer, link *url.URL) error
 	if err != nil {
 		return err
 	}
-	defer control.Close()
-	return control.Send(link)
+	return control.Finish(control.Send(link))
 }

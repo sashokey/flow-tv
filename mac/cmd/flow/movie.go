@@ -47,8 +47,7 @@ func (m *movies) OpenMovie(ctx context.Context, u *url.URL) error {
 	info, e := f.Stat()
 	var fs syscall.Statfs_t
 	if e != nil || !info.Mode().IsRegular() || syscall.Fstatfs(int(f.Fd()), &fs) != nil || fs.Flags&platform.LocalMount == 0 {
-		f.Close()
-		return errInvalidFile
+		return errors.Join(errInvalidFile, f.Close())
 	}
 	m.mu.Lock()
 	if m.cancel != nil {
@@ -61,18 +60,15 @@ func (m *movies) OpenMovie(ctx context.Context, u *url.URL) error {
 		if m.prepare != nil {
 			if err := m.prepare(current); err != nil {
 				cancel()
-				f.Close()
-				return err
+				return errors.Join(err, f.Close())
 			}
 		}
 		if err := current.Err(); err != nil {
-			f.Close()
-			return err
+			return errors.Join(err, f.Close())
 		}
 		if !unchanged(f, info) {
 			cancel()
-			f.Close()
-			return errInvalidFile
+			return errors.Join(errInvalidFile, f.Close())
 		}
 		err := m.launch(current, f, info)
 		if err != nil {
@@ -92,7 +88,11 @@ func unchanged(f *os.File, initial os.FileInfo) bool {
 	if e != nil || !os.SameFile(initial, current) {
 		return false
 	}
-	a, b := initial.Sys().(*syscall.Stat_t), current.Sys().(*syscall.Stat_t)
+	a, first := initial.Sys().(*syscall.Stat_t)
+	b, second := current.Sys().(*syscall.Stat_t)
+	if !first || !second || a == nil || b == nil {
+		return false
+	}
 	return a.Size == b.Size && a.Mtimespec == b.Mtimespec && a.Ctimespec == b.Ctimespec
 }
 func (m *movies) publish(ctx context.Context, session *offer.Session, control *remote.Control) error {
@@ -103,30 +103,26 @@ func (m *movies) publish(ctx context.Context, session *offer.Session, control *r
 	}
 	return session.Publish(control.Send)
 }
-func (m *movies) send(ctx context.Context, c *remote.Controller, file *os.File, initial os.FileInfo) error {
+func (m *movies) send(ctx context.Context, c *remote.Controller, file *os.File, initial os.FileInfo) (failure error) {
 	peer, e := c.Paired()
 	if e != nil {
-		file.Close()
-		return remote.ErrUnpaired
+		return errors.Join(remote.ErrUnpaired, file.Close())
 	}
 	key, e := loadSigningKey(platform.FileStore{Account: "signing"})
 	if e != nil {
-		file.Close()
-		return remote.ErrUnpaired
+		return errors.Join(remote.ErrUnpaired, file.Close())
 	}
 	control, e := c.Connect(ctx, peer)
 	if e != nil {
-		file.Close()
-		return e
+		return errors.Join(e, file.Close())
 	}
-	defer control.Close()
+	defer func() { failure = control.Finish(failure) }()
 	session, e := offer.Start(ctx, file, control, key, initial)
 	if e != nil {
 		return errInvalidFile
 	}
 	if e = m.publish(ctx, session, control); e != nil {
-		session.Close()
-		return e
+		return errors.Join(e, session.Close())
 	}
 	select {
 	case <-session.Opened():
@@ -139,8 +135,7 @@ func (m *movies) send(ctx context.Context, c *remote.Controller, file *os.File, 
 		}
 		return errLaunch
 	case <-time.After(45 * time.Second):
-		session.Close()
-		return errLaunch
+		return errors.Join(errLaunch, session.Close())
 	}
 }
 

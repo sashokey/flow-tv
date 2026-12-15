@@ -5,6 +5,7 @@ import (
 	"crypto"
 	"crypto/rand"
 	"crypto/sha256"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -28,12 +29,11 @@ func EnrollSender(ctx context.Context, control *remote.Control, key crypto.Signe
 	control.Receiver = site.receiver
 	return nil
 }
-func (ep *endpoint) enroll(ctx context.Context, key crypto.Signer, send SendLink) error {
+func (ep *endpoint) enroll(ctx context.Context, key crypto.Signer, send SendLink) (failure error) {
 	ep.Kind = Enroll
 	first, e := SignLaunch(ep.Launch, key)
 	if e != nil {
-		ep.listener.Close()
-		return e
+		return errors.Join(e, ep.listener.Close())
 	}
 	var started atomic.Bool
 	confirmed := make(chan error, 1)
@@ -54,7 +54,7 @@ func (ep *endpoint) enroll(ctx context.Context, key crypto.Signer, send SendLink
 		}
 		confirmed <- err
 	})
-	defer ep.close()
+	defer func() { failure = errors.Join(failure, ep.close()) }()
 	if e = send(first); e != nil {
 		return e
 	}

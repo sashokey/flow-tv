@@ -1,0 +1,34 @@
+version: "2"
+run:
+  tests: true
+linters:
+  default: none
+  enable:
+    - errcheck
+    - forcetypeassert
+    - govet
+    - nilerr
+    - nilnesserr
+    - errorlint
+    - bodyclose
+    - rowserrcheck
+    - ineffassign
+    - forbidigo
+  settings:
+    errcheck:
+      check-blank: true
+      check-type-assertions: true
+    govet:
+      enable:
+        - nilness
+        - reflectvaluecompare
+        - sortslice
+    forbidigo:
+      forbid:
+        - pattern: '^any$'
+  exclusions:
+    generated: disable
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
+  uniq-by-line: false

@@ -39,6 +39,7 @@ class Lock(TypedDict):
     javaFiles: dict[str, str]
     unsafeReviews: dict[str, dict[str, str]]
     analyzers: dict[str, str]
+    goChecks: dict[str, str]
     inputs: dict[str, str]
     generated: dict[str, str]
     materials: dict[str, str]

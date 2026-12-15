@@ -20,6 +20,13 @@ import (
 	"time"
 )
 
+func checkClose(t *testing.T, item io.Closer) {
+	t.Helper()
+	if err := item.Close(); err != nil {
+		t.Error(err)
+	}
+}
+
 func video(t *testing.T) (*os.File, []byte) {
 	t.Helper()
 	data := make([]byte, 700000)
@@ -46,7 +53,7 @@ func fixture(t *testing.T, ctx context.Context, f *os.File) (*Session, *http.Cli
 	if e != nil {
 		t.Fatal(e)
 	}
-	t.Cleanup(func() { session.Close() })
+	t.Cleanup(func() { checkClose(t, session) })
 	roots := x509.NewCertPool()
 	roots.AddCert(host.cert.Leaf)
 	client := &http.Client{Timeout: 2 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots}}}
@@ -56,7 +63,11 @@ func fixture(t *testing.T, ctx context.Context, f *os.File) (*Session, *http.Cli
 
 func checkRange(t *testing.T, c *http.Client, uri, tag string, from, to, status int, want []byte) {
 	t.Helper()
-	request, _ := http.NewRequest("GET", uri, nil)
+	request, err := http.NewRequest("GET", uri, nil)
+	if err != nil {
+		t.Error(err)
+		return
+	}
 	request.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", from, to))
 	request.Header.Set("If-Match", tag)
 	r, e := c.Do(request)
@@ -64,7 +75,11 @@ func checkRange(t *testing.T, c *http.Client, uri, tag string, from, to, status 
 		t.Error("request failed")
 		return
 	}
-	defer r.Body.Close()
+	defer func() {
+		if err := r.Body.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
 	got, e := io.ReadAll(r.Body)
 	if e != nil || r.StatusCode != status {
 		t.Errorf("status %d want %d", r.StatusCode, status)
@@ -92,18 +107,24 @@ func TestRangeSession(t *testing.T) {
 	if e != nil || denied.StatusCode != 403 {
 		t.Fatal("URI-only access")
 	}
-	denied.Body.Close()
+	if err := denied.Body.Close(); err != nil {
+		t.Error(err)
+	}
 	denied, e = c.Post(base+"metadata", "application/octet-stream", bytes.NewReader(make([]byte, 32)))
 	if e != nil || denied.StatusCode != 403 {
 		t.Fatal("wrong receiver")
 	}
-	denied.Body.Close()
+	if err := denied.Body.Close(); err != nil {
+		t.Error(err)
+	}
 	res, e := metadata(c, session)
 	if e != nil {
 		t.Fatal(e)
 	}
 	meta, e := io.ReadAll(res.Body)
-	res.Body.Close()
+	if err := res.Body.Close(); err != nil {
+		t.Error(err)
+	}
 	if e != nil || res.StatusCode != 200 || len(meta) != 346 || !bytes.Equal(meta[17:49], digest[:]) {
 		t.Fatal("metadata mismatch")
 	}
@@ -122,7 +143,9 @@ func TestRangeSession(t *testing.T) {
 	if e != nil || ack.StatusCode != 204 {
 		t.Fatal("no playback acknowledgment")
 	}
-	ack.Body.Close()
+	if err := ack.Body.Close(); err != nil {
+		t.Error(err)
+	}
 	select {
 	case <-session.Opened():
 	case <-time.After(time.Second):
@@ -156,7 +179,7 @@ func TestForeignClient(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	defer session.Close()
+	defer checkClose(t, session)
 	roots := x509.NewCertPool()
 	roots.AddCert(host.cert.Leaf)
 	c := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots}}}
@@ -171,15 +194,22 @@ func TestSessionLifetime(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	meta, _ := io.ReadAll(res.Body)
-	res.Body.Close()
+	meta, readErr := io.ReadAll(res.Body)
+	if readErr != nil || len(meta) != 346 {
+		t.Fatal("invalid metadata")
+	}
+	if err := res.Body.Close(); err != nil {
+		t.Error(err)
+	}
 	uri := s.base() + hex.EncodeToString(meta[74:106])
 	tag := `"` + hex.EncodeToString(meta[17:49]) + `"`
 	response, e := c.Post(uri+"/heartbeat", "application/octet-stream", nil)
 	if e != nil || response.StatusCode != 204 {
 		t.Fatal("heartbeat")
 	}
-	response.Body.Close()
+	if err := response.Body.Close(); err != nil {
+		t.Error(err)
+	}
 	checkRange(t, c, uri, tag, 540200, 560000, 206, data)
 	cancel()
 	select {
@@ -191,14 +221,16 @@ func TestSessionLifetime(t *testing.T) {
 		t.Fatal("descriptor retained")
 	}
 	if r, err := c.Get(uri); err == nil {
-		r.Body.Close()
+		if err := r.Body.Close(); err != nil {
+			t.Error(err)
+		}
 		t.Fatal("listener retained")
 	}
-	s.Close()
+	checkClose(t, s)
 }
 func TestBadWindow(t *testing.T) {
 	f, _ := video(t)
-	defer f.Close()
+	defer checkClose(t, f)
 	for _, window := range []Window{{Start: 2, End: 1}, {Start: -1, End: 20}, {Offsets: [6]int64{2, 3, 4, 5, 6, 7}}} {
 		if _, e := inspect(context.Background(), f, window); e == nil {
 			t.Fatal("invalid bounds")
@@ -207,7 +239,7 @@ func TestBadWindow(t *testing.T) {
 }
 func TestChangedDuringConnection(t *testing.T) {
 	f, data := video(t)
-	defer f.Close()
+	defer checkClose(t, f)
 	initial, err := f.Stat()
 	if err != nil {
 		t.Fatal(err)
@@ -234,8 +266,13 @@ func TestFailedStartupDoesNotReportPlayback(t *testing.T) {
 	if e != nil {
 		t.Fatal("metadata")
 	}
-	data, _ := io.ReadAll(response.Body)
-	response.Body.Close()
+	data, readErr := io.ReadAll(response.Body)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if err := response.Body.Close(); err != nil {
+		t.Error(err)
+	}
 	if len(data) != 346 {
 		t.Fatal("response size")
 	}
@@ -244,7 +281,9 @@ func TestFailedStartupDoesNotReportPlayback(t *testing.T) {
 	if e != nil {
 		t.Fatal("failed preflight")
 	}
-	result.Body.Close()
+	if err := result.Body.Close(); err != nil {
+		t.Error(err)
+	}
 	select {
 	case <-s.Done():
 	case <-time.After(time.Second):

@@ -5,6 +5,7 @@ cd "$(dirname "$0")/.."
 out=$(python3 -B -Werror -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve())' "$1")
 case "$out/" in "$PWD/"*) exit 2 ;; esac
 . scripts/host-env.sh "$out"
+bash scripts/go-check.sh "$out"
 python3 -B -Werror scripts/localize.py --out "$out"
 app="$out/Flow TV.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"

@@ -2,14 +2,17 @@ package platform
 
 type Key string
 
-func Text(key Key, args ...any) string {
-	if len(args) == 1 {
-		switch value := args[0].(type) {
-		case string:
-			return localizedString(key, value)
-		case int:
-			return localizedCount(key, value)
-		}
+func Text(key Key) string {
+	if key == "paired_with" || key == "devices_found" {
+		return ""
 	}
 	return localizedString(key, "")
+}
+
+func PairedWith(name string) string {
+	return localizedString("paired_with", name)
+}
+
+func DevicesFound(count int32) string {
+	return localizedCount("devices_found", count)
 }

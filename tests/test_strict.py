@@ -101,6 +101,68 @@ int unchecked(int *p) { return p[2]; }
         self.assertNotEqual(weakened.returncode, 0)
         self.assertIn("native-warnings.sh", weakened.stderr)
 
+    def test_go_diagnostics(self) -> None:
+        command = ("bash", "scripts/lint.sh", OUT)
+        control = self.execute(*command)
+        self.assertEqual(control.returncode, 0, control.stderr)
+        peer = self.project / "tests/contracts/peer_test.go"
+        with peer.open("a") as stream:
+            stream.write("""
+func ProbeError(f func() error) { f() }
+func ProbeAssertion(e error) string { return e.(*url.Error).Op }
+func ProbeNil() int { var p *int; return *p }
+""")
+        previous = self.execute("bash", "-ec",
+            'cd mac; . ../scripts/mac-env.sh; cp ../tests/contracts/peer_test.go internal/offer/; '
+            'go vet ./...; "$1/tools/bin/staticcheck" -tests ./...', "test", OUT)
+        self.assertEqual(previous.returncode, 0, previous.stderr + previous.stdout)
+        (self.project / "mac/internal/offer/peer_test.go").unlink()
+        result = self.execute(*command)
+        self.assertNotEqual(result.returncode, 0)
+        for diagnostic in ("errcheck", "forcetypeassert", "nilness"):
+            self.assertIn(diagnostic, result.stdout + result.stderr)
+
+    def test_go_configuration_required(self) -> None:
+        config = self.project / "scripts/golangci.yml"
+        self.assertTrue(config.is_file())
+        config.write_text(config.read_text().replace("- nilness\n", ""))
+        weakened = self.execute("bash", "scripts/lint.sh", OUT)
+        self.assertNotEqual(weakened.returncode, 0)
+        self.assertIn("golangci.yml", weakened.stderr)
+
+    def test_go_typed_text(self) -> None:
+        probe = self.project / "mac/internal/platform/invalid.go"
+        probe.write_text('package platform\nfunc Misuse() string { return Text("paired_with", true) }\n')
+        result = self.execute("bash", "-ec", "cd mac; . ../scripts/mac-env.sh; go build ./internal/platform")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Text", result.stderr)
+
+    def test_go_dynamic_signature(self) -> None:
+        probe = self.project / "mac/internal/platform/dynamic.go"
+        for kind in ("any", "interface{}"):
+            with self.subTest(kind=kind):
+                probe.write_text(f'package platform\nfunc Dynamic(value {kind}) bool {{ return value != nil }}\n')
+                result = self.execute("bash", "scripts/lint.sh", OUT)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("dynamic.go", result.stdout + result.stderr)
+
+    def test_go_inferred_interface(self) -> None:
+        probe = self.project / "mac/internal/platform/dynamic.go"
+        probe.write_text('package platform\nimport "os"\nfunc Dynamic(info os.FileInfo) bool { value := info.Sys(); return value == nil }\n')
+        result = self.execute("bash", "scripts/go-check.sh", OUT)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("dynamic.go", result.stdout + result.stderr)
+
+    def test_go_analyzer_integrity(self) -> None:
+        tool = OUT / "tools/bin/golangci-lint"
+        self.assertTrue(tool.is_file())
+        substitute = self.base / "tools/bin"
+        substitute.mkdir(parents=True)
+        (substitute / tool.name).write_bytes(b"partial")
+        result = self.execute(sys.executable, "-B", "-Werror", "scripts/quality.py", self.base, "go")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("golangci-lint", result.stderr)
+
     def test_java_warning(self) -> None:
         source = self.project / "android/tests/Receive.java"
         with source.open("a") as stream:

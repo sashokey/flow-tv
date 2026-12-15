@@ -11,7 +11,7 @@ WHEELS = ("mypy", "mypy_extensions", "typing_extensions", "pathspec", "librt", "
 
 
 def install(files: dict[str, Path], tools: Path) -> None:
-    for name in ("shellcheck", "staticcheck"):
+    for name in ("shellcheck", "staticcheck", "golangci-lint"):
         with tempfile.TemporaryDirectory(dir=tools) as folder:
             source = Path(folder) / name
             unpack(files[name], source)
@@ -19,7 +19,7 @@ def install(files: dict[str, Path], tools: Path) -> None:
     inspect_zip(files["glslang"])
     with zipfile.ZipFile(files["glslang"]) as package:
         (tools / "bin/glslang").write_bytes(package.read("bin/glslang"))
-    for name in ("shellcheck", "staticcheck", "glslang"):
+    for name in ("shellcheck", "staticcheck", "golangci-lint", "glslang"):
         path = tools / "bin" / name
         check(path, LOCK["analyzers"][name])
         path.chmod(0o755)
@@ -40,6 +40,14 @@ def verify_java(cache: Path) -> str:
             raise ValueError(filename)
         check(cache / filename, item["sha256"])
     return version
+
+
+def verify_go(out: Path) -> None:
+    for path in ("scripts/golangci.yml", "scripts/go-check.sh",
+                 "mac/cmd/checktypes/main.go", "mac/cmd/checktypes/inferred.go"):
+        check(Path(path), LOCK["goChecks"][path])
+    for name in ("golangci-lint", "staticcheck"):
+        check(out / "tools/bin" / name, LOCK["analyzers"][name])
 
 
 def verify(out: Path) -> None:
@@ -68,7 +76,9 @@ def verify(out: Path) -> None:
 
 if __name__ == "__main__":
     output = Path(sys.argv[1])
-    if sys.argv[2:] == ["java"]:
+    if sys.argv[2:] == ["go"]:
+        verify_go(output)
+    elif sys.argv[2:] == ["java"]:
         print(verify_java(Path(os.environ.get("FLOW_CACHE", output / "archives"))))
     else:
         verify(output)

@@ -44,21 +44,27 @@ func TestEnrollment(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		conn.SetDeadline(time.Now().Add(2 * time.Second))
+		if err := conn.SetDeadline(time.Now().Add(2 * time.Second)); err != nil {
+			t.Fatal(err)
+		}
 		if sha256.Sum256(conn.ConnectionState().PeerCertificates[0].Raw) != site.Certificate {
 			t.Fatal("certificate not bound")
 		}
 		var challenge [32]byte
 		rand.Read(challenge[:])
-		fmt.Fprintf(conn, "POST %senroll HTTP/1.1\r\nHost: %s\r\nContent-Length: 64\r\nConnection: close\r\n\r\n", site.path(), addr)
-		conn.Write(challenge[:])
+		if _, err := fmt.Fprintf(conn, "POST %senroll HTTP/1.1\r\nHost: %s\r\nContent-Length: 64\r\nConnection: close\r\n\r\n", site.path(), addr); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := conn.Write(challenge[:]); err != nil {
+			t.Fatal(err)
+		}
 		var expected [32]byte
 		select {
 		case proof := <-sent:
 			expected = sha256.Sum256([]byte(proof.String()))
-			data, _ := base64.RawURLEncoding.DecodeString(strings.Split(proof.Query().Get("d"), ".")[0])
+			data, decodeErr := base64.RawURLEncoding.DecodeString(strings.Split(proof.Query().Get("d"), ".")[0])
 			commitment := sha256.Sum256(challenge[:])
-			if len(data) != 234 || data[0] != 3 || !bytes.Equal(data[111:143], commitment[:]) {
+			if decodeErr != nil || len(data) != 234 || data[0] != 3 || !bytes.Equal(data[111:143], commitment[:]) {
 				t.Fatal("wrong proof")
 			}
 		case <-ctx.Done():
@@ -66,18 +72,30 @@ func TestEnrollment(t *testing.T) {
 		}
 		switch outcome {
 		case "valid":
-			conn.Write(expected[:])
+			if _, err := conn.Write(expected[:]); err != nil {
+				t.Fatal(err)
+			}
 		case "lost":
 			stale := sha256.Sum256(challenge[:])
-			conn.Write(stale[:])
+			if _, err := conn.Write(stale[:]); err != nil {
+				t.Fatal(err)
+			}
 		case "unsaved":
-			conn.Close()
+			checkClose(t, conn)
 		case "forged":
 			expected[0] ^= 1
-			conn.Write(expected[:])
+			if _, err := conn.Write(expected[:]); err != nil {
+				t.Fatal(err)
+			}
 		}
-		status, _ := bufio.NewReader(conn).ReadString('\n')
-		conn.Close()
+		status := ""
+		if outcome != "unsaved" {
+			status, err = bufio.NewReader(conn).ReadString('\n')
+			checkClose(t, conn)
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
 		if strings.Contains(status, " 204 ") != valid {
 			t.Fatal("bad reply")
 		}

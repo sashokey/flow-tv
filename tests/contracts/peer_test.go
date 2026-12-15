@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"crypto/rand"
+	"errors"
 	"net/netip"
 	"net/url"
 	"os"
@@ -30,8 +31,15 @@ func TestJavaReceiverWithRealTLS(t *testing.T) {
 	}
 	defer func() {
 		if process.ProcessState == nil {
-			process.Process.Kill()
-			process.Wait()
+			if err := process.Process.Kill(); err != nil && !errors.Is(err, os.ErrProcessDone) {
+				t.Error(err)
+			}
+			if err := process.Wait(); err != nil {
+				var exit *exec.ExitError
+				if !errors.As(err, &exit) {
+					t.Error(err)
+				}
+			}
 		}
 	}()
 	send := func(u *url.URL) error { _, e := input.Write([]byte(u.String() + "\n")); return e }
@@ -67,7 +75,7 @@ func TestJavaReceiverWithRealTLS(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	defer session.Close()
+	defer checkClose(t, session)
 	session.link, e = SignLaunch(local.Launch, key)
 	if e != nil || session.Publish(send) != nil {
 		t.Fatal("publish")
@@ -78,7 +86,9 @@ func TestJavaReceiverWithRealTLS(t *testing.T) {
 		t.Fatal("early receipt")
 	default:
 	}
-	input.Write([]byte("start\n"))
+	if _, err := input.Write([]byte("start\n")); err != nil {
+		t.Fatal(err)
+	}
 	expect("started")
 	select {
 	case <-session.Opened():
@@ -91,7 +101,7 @@ func TestJavaReceiverWithRealTLS(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("missing close")
 	}
-	input.Close()
+	checkClose(t, input)
 	if e = process.Wait(); e != nil {
 		t.Fatal("receiver failed")
 	}

@@ -51,7 +51,7 @@ var errLaunch = errors.New("player_unreachable")
 func stagingVault() *pendingVault {
 	return newPendingVault(platform.FileStore{Account: "remote"}, platform.FileStore{Account: "pending-remote"})
 }
-func setup(ctx context.Context, c *remote.Controller) (remote.Peer, error) {
+func setup(ctx context.Context, c *remote.Controller) (result remote.Peer, failure error) {
 	trial := stagingVault()
 	defer trial.close()
 	staging := remote.New(trial, platform.Discover, platform.Text("app_name"))
@@ -79,7 +79,7 @@ func setup(ctx context.Context, c *remote.Controller) (remote.Peer, error) {
 	if e != nil {
 		return remote.Peer{}, e
 	}
-	defer control.Close()
+	defer func() { failure = control.Finish(failure) }()
 	if e = offer.EnrollSender(ctx, control, key); e != nil {
 		return remote.Peer{}, errLaunch
 	}

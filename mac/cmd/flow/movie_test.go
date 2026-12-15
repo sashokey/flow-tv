@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -29,8 +30,7 @@ func TestActionExitKeepsServerAlive(t *testing.T) {
 	var session context.Context
 	m := &movies{launch: func(ctx context.Context, f *os.File, _ os.FileInfo) error {
 		session = ctx
-		f.Close()
-		return nil
+		return f.Close()
 	}}
 	defer m.stop()
 	if err := m.OpenMovie(context.Background(), movie(t)); err != nil {
@@ -43,7 +43,11 @@ func TestActionExitKeepsServerAlive(t *testing.T) {
 func TestSecondLaunchRevokesFirst(t *testing.T) {
 	var calls []context.Context
 	m := &movies{launch: func(ctx context.Context, f *os.File, _ os.FileInfo) error {
-		defer f.Close()
+		defer func() {
+			if err := f.Close(); err != nil {
+				t.Error(err)
+			}
+		}()
 		if len(calls) > 0 && calls[0].Err() == nil {
 			t.Fatal("overlap")
 		}
@@ -90,7 +94,7 @@ func TestFileChangedWhilePairing(t *testing.T) {
 			}
 			return os.WriteFile(uri.Path, []byte("different"), 0600)
 		}, launch: func(context.Context, *os.File, os.FileInfo) error { t.Fatal("served replacement"); return nil }}
-		if e := m.OpenMovie(context.Background(), uri); e != errInvalidFile {
+		if e := m.OpenMovie(context.Background(), uri); !errors.Is(e, errInvalidFile) {
 			t.Fatal("missed changed file")
 		}
 	}
@@ -109,7 +113,11 @@ func TestPendingSelectionSuperseded(t *testing.T) {
 		}
 		return nil
 	}, launch: func(ctx context.Context, f *os.File, _ os.FileInfo) error {
-		defer f.Close()
+		defer func() {
+			if err := f.Close(); err != nil {
+				t.Error(err)
+			}
+		}()
 		calls <- f.Name()
 		return nil
 	}}
@@ -132,7 +140,7 @@ func TestPendingSelectionSuperseded(t *testing.T) {
 	}
 	close(unblock)
 	a, b := <-done, <-done
-	if !((a == nil && b == context.Canceled) || (a == context.Canceled && b == nil)) || len(calls) != 0 {
+	if !((a == nil && errors.Is(b, context.Canceled)) || (errors.Is(a, context.Canceled) && b == nil)) || len(calls) != 0 {
 		t.Fatal("late first launch")
 	}
 }
@@ -154,7 +162,7 @@ func TestCanceledPairingClosesSelectedFile(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	m := &movies{prepare: func(context.Context) error { cancel(); return nil },
 		launch: func(context.Context, *os.File, os.FileInfo) error { t.Fatal("sent canceled selection"); return nil }}
-	if e := m.OpenMovie(ctx, movie(t)); e != context.Canceled {
+	if e := m.OpenMovie(ctx, movie(t)); !errors.Is(e, context.Canceled) {
 		t.Fatal("missed cancellation")
 	}
 }

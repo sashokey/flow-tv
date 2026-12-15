@@ -82,7 +82,7 @@ func (s *channel) requestCode(name string) error {
 	return s.exchange(30, 31, encoding, number(2, 1))
 }
 
-func (c *Controller) Pair(ctx context.Context, tv TV, prompt CodePrompt) (Peer, error) {
+func (c *Controller) Pair(ctx context.Context, tv TV, prompt CodePrompt) (result Peer, failure error) {
 	client, e := identity(c.name)
 	if e != nil {
 		return Peer{}, e
@@ -91,9 +91,9 @@ func (c *Controller) Pair(ctx context.Context, tv TV, prompt CodePrompt) (Peer, 
 	if e != nil {
 		return Peer{}, e
 	}
-	defer stream.Close()
+	defer func() { failure = stream.Finish(failure) }()
 	serverKey, ok := remote.PublicKey.(*rsa.PublicKey)
-	if !ok || serverKey.N.BitLen() < 2048 {
+	if !ok || serverKey == nil || serverKey.N == nil || serverKey.N.BitLen() < 2048 {
 		return Peer{}, ErrUnpaired
 	}
 	if e = stream.requestCode(c.name); e != nil {
@@ -104,7 +104,11 @@ func (c *Controller) Pair(ctx context.Context, tv TV, prompt CodePrompt) (Peer, 
 		clear(code)
 		return Peer{}, e
 	}
-	key := client.PrivateKey.(*rsa.PrivateKey)
+	key, ok := client.PrivateKey.(*rsa.PrivateKey)
+	if !ok || key == nil {
+		clear(code)
+		return Peer{}, ErrUnpaired
+	}
 	digest, e := proof(code, &key.PublicKey, serverKey)
 	if e != nil {
 		return Peer{}, e

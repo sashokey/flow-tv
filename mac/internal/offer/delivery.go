@@ -6,6 +6,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -25,6 +26,7 @@ type Session struct {
 	link     *url.URL
 	resource string
 	once     sync.Once
+	closeErr error
 	lease    atomic.Int64
 	closed   chan struct{}
 	opened   chan struct{}
@@ -34,15 +36,12 @@ type Session struct {
 func Start(ctx context.Context, file *os.File, control *remote.Control, key crypto.Signer, initial os.FileInfo) (*Session, error) {
 	host, e := listen(control.Local, control.Remote.Addr())
 	if e != nil {
-		file.Close()
-		return nil, e
+		return nil, errors.Join(e, file.Close())
 	}
 	host.Kind, host.Recipient = Play, control.ID
 	host.receiver = control.Receiver
 	if host.receiver == [32]byte{} {
-		host.listener.Close()
-		file.Close()
-		return nil, errInvalid
+		return nil, errors.Join(errInvalid, host.listener.Close(), file.Close())
 	}
 	session, e := serveSelected(ctx, host, file, Window{}, initial)
 	if e != nil {
@@ -52,8 +51,7 @@ func Start(ctx context.Context, file *os.File, control *remote.Control, key cryp
 	offer.Expires = time.Now().Add(45 * time.Second)
 	session.link, e = SignLaunch(offer, key)
 	if e != nil {
-		session.Close()
-		return nil, e
+		return nil, errors.Join(e, session.Close())
 	}
 	return session, nil
 }
@@ -61,21 +59,17 @@ func Start(ctx context.Context, file *os.File, control *remote.Control, key cryp
 func serveFile(ctx context.Context, ep *endpoint, file *os.File, window Window) (*Session, error) {
 	info, e := file.Stat()
 	if e != nil {
-		ep.listener.Close()
-		file.Close()
-		return nil, e
+		return nil, errors.Join(e, ep.listener.Close(), file.Close())
 	}
 	return serveSelected(ctx, ep, file, window, info)
 }
 func serveSelected(ctx context.Context, ep *endpoint, file *os.File, window Window, initial os.FileInfo) (*Session, error) {
 	original, e := inspectSelected(ctx, file, window, initial)
 	if e != nil || ctx.Err() != nil {
-		ep.listener.Close()
-		file.Close()
 		if e == nil {
 			e = ctx.Err()
 		}
-		return nil, e
+		return nil, errors.Join(e, ep.listener.Close(), file.Close())
 	}
 	s := &Session{host: ep, source: original, opened: make(chan struct{}), closed: make(chan struct{}), resource: ep.path() + hex.EncodeToString(original.token[:])}
 	s.renew()
@@ -103,26 +97,30 @@ func (s *Session) base() string            { return "https://" + s.host.listener
 func (s *Session) Opened() <-chan struct{} { return s.opened }
 func (s *Session) Done() <-chan struct{}   { return s.closed }
 func (s *Session) Close() error {
-	var e error
+	s.shutdown(nil)
+	return s.closeErr
+}
+func (s *Session) shutdown(cause error) {
 	s.once.Do(func() {
-		s.host.close()
-		e = s.source.file.Close()
+		s.closeErr = errors.Join(cause, s.host.close(), s.source.file.Close())
 		close(s.closed)
 	})
-	return e
 }
 func (s *Session) renew() { s.lease.Store(time.Now().Add(90 * time.Second).UnixNano()) }
 func (s *Session) manage(ctx context.Context, done <-chan error) {
 	check := time.NewTicker(5 * time.Second)
 	defer check.Stop()
-	defer s.Close()
+	defer s.shutdown(nil)
 	for {
 		select {
 		case <-s.closed:
 			return
 		case <-ctx.Done():
 			return
-		case <-done:
+		case err := <-done:
+			if !errors.Is(err, http.ErrServerClosed) {
+				s.shutdown(err)
+			}
 			return
 		case now := <-check.C:
 			if now.UnixNano() > s.lease.Load() {
@@ -160,7 +158,9 @@ func (s *Session) handle(w http.ResponseWriter, r *http.Request) {
 		meta = append(meta, s.source.metadata...)
 		w.Header().Set("Content-Type", "application/octet-stream")
 		w.Header().Set("Content-Length", strconv.Itoa(len(meta)))
-		w.Write(meta)
+		if n, err := w.Write(meta); err != nil || n != len(meta) {
+			return
+		}
 	case s.resource + "/started":
 		if r.Method != "POST" || r.ContentLength != 0 {
 			w.WriteHeader(http.StatusBadRequest)
@@ -179,8 +179,11 @@ func (s *Session) handle(w http.ResponseWriter, r *http.Request) {
 		s.renew()
 		w.WriteHeader(http.StatusNoContent)
 		if strings.HasSuffix(r.URL.Path, "/stop") {
-			http.NewResponseController(w).Flush()
-			go s.Close()
+			if err := http.NewResponseController(w).Flush(); err != nil {
+				s.shutdown(err)
+				return
+			}
+			go s.shutdown(nil)
 		}
 	default:
 		w.WriteHeader(http.StatusNotFound)

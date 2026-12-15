@@ -17,7 +17,7 @@ const recordLimit = 16384
 
 func isPrivate(info os.FileInfo, mode os.FileMode) bool {
 	st, ok := info.Sys().(*syscall.Stat_t)
-	return ok && st.Uid == uint32(os.Geteuid()) && info.Mode().Perm() == mode
+	return ok && st != nil && st.Uid == uint32(os.Geteuid()) && info.Mode().Perm() == mode
 }
 
 func (s FileStore) path() (string, error) {
@@ -42,10 +42,11 @@ func (s FileStore) path() (string, error) {
 }
 
 func privateFile(info os.FileInfo) bool {
-	return info.Mode().IsRegular() && isPrivate(info, 0600) && info.Sys().(*syscall.Stat_t).Nlink == 1 && info.Size() > 0 && info.Size() <= recordLimit
+	st, ok := info.Sys().(*syscall.Stat_t)
+	return ok && st != nil && st.Nlink == 1 && info.Mode().IsRegular() && isPrivate(info, 0600) && info.Size() > 0 && info.Size() <= recordLimit
 }
 
-func (s FileStore) Load() ([]byte, error) {
+func (s FileStore) Load() (result []byte, failure error) {
 	path, e := s.path()
 	if e != nil {
 		return nil, e
@@ -57,7 +58,13 @@ func (s FileStore) Load() ([]byte, error) {
 	if e != nil {
 		return nil, errStorage
 	}
-	defer f.Close()
+	defer func() {
+		if err := f.Close(); err != nil {
+			clear(result)
+			result = nil
+			failure = errStorage
+		}
+	}()
 	info, e := f.Stat()
 	if e != nil || !privateFile(info) {
 		return nil, errStorage
@@ -70,7 +77,7 @@ func (s FileStore) Load() ([]byte, error) {
 	return data, nil
 }
 
-func (s FileStore) Save(value []byte) error {
+func (s FileStore) Save(value []byte) (failure error) {
 	if len(value) == 0 || len(value) > recordLimit {
 		return errStorage
 	}
@@ -86,7 +93,13 @@ func (s FileStore) Save(value []byte) error {
 	if e != nil {
 		return e
 	}
-	defer os.Remove(temp.Name())
+	defer func() {
+		if failure != nil {
+			if err := os.Remove(temp.Name()); err != nil && !errors.Is(err, os.ErrNotExist) {
+				failure = errors.Join(failure, err)
+			}
+		}
+	}()
 	if _, e = temp.Write(value); e == nil {
 		e = temp.Sync()
 	}

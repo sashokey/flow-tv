@@ -25,7 +25,7 @@ func localizedString(key Key, arg string) string {
 	defer C.free(unsafe.Pointer(v))
 	return takeString(C.translateString(k, v))
 }
-func localizedCount(key Key, n int) string {
+func localizedCount(key Key, n int32) string {
 	k := C.CString(string(key))
 	defer C.free(unsafe.Pointer(k))
 	return takeString(C.translateCount(k, C.int(n)))

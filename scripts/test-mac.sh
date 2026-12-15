@@ -1,6 +1,7 @@
 set -euo pipefail
 export PYTHONWARNINGS=error
 cd "$(dirname "$0")/.."
+bash scripts/go-check.sh "${1:-$OUT}"
 . scripts/native-warnings.sh
 temp=$(mktemp -d)
 trap 'rm -rf "$temp"' EXIT

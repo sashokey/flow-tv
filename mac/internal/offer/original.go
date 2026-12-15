@@ -53,7 +53,10 @@ func identify(file *os.File) (fileID, error) {
 	if e != nil || !os.SameFile(info, current) {
 		return fileID{}, errSource
 	}
-	s := info.Sys().(*syscall.Stat_t)
+	s, ok := info.Sys().(*syscall.Stat_t)
+	if !ok || s == nil {
+		return fileID{}, errSource
+	}
 	return fileID{s.Dev, s.Ino, s.Size, s.Mtimespec, s.Ctimespec}, nil
 }
 
@@ -124,7 +127,10 @@ func inspectSelected(ctx context.Context, file *os.File, w Window, initial os.Fi
 	if e != nil || initial == nil {
 		return nil, errSource
 	}
-	st := initial.Sys().(*syscall.Stat_t)
+	st, ok := initial.Sys().(*syscall.Stat_t)
+	if !ok || st == nil {
+		return nil, errSource
+	}
 	if id != (fileID{st.Dev, st.Ino, st.Size, st.Mtimespec, st.Ctimespec}) {
 		return nil, errSource
 	}

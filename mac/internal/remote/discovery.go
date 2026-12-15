@@ -88,7 +88,7 @@ func openChannel(ctx context.Context, target netip.AddrPort, client tls.Certific
 	config := &tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: true,
 		GetClientCertificate: func(*tls.CertificateRequestInfo) (*tls.Certificate, error) { return &client, nil },
 		VerifyConnection: func(state tls.ConnectionState) error {
-			if len(state.PeerCertificates) == 0 {
+			if len(state.PeerCertificates) == 0 || state.PeerCertificates[0] == nil {
 				return ErrUnpaired
 			}
 			if expected != [32]byte{} && sha256.Sum256(state.PeerCertificates[0].Raw) != expected {
@@ -101,9 +101,17 @@ func openChannel(ctx context.Context, target netip.AddrPort, client tls.Certific
 	if e != nil {
 		return nil, nil, e
 	}
-	ch := &channel{conn, bufio.NewReader(conn)}
-	context.AfterFunc(ctx, func() { conn.Close() })
-	return ch, conn.(*tls.Conn).ConnectionState().PeerCertificates[0], nil
+	secure, ok := conn.(*tls.Conn)
+	if !ok || secure == nil {
+		return nil, nil, errors.Join(ErrUnavailable, conn.Close())
+	}
+	certificates := secure.ConnectionState().PeerCertificates
+	if len(certificates) == 0 || certificates[0] == nil {
+		return nil, nil, errors.Join(ErrUnpaired, conn.Close())
+	}
+	ch := &channel{Conn: secure, reader: bufio.NewReader(secure)}
+	context.AfterFunc(ctx, ch.shutdown)
+	return ch, certificates[0], nil
 }
 
 func (c *Controller) Find(ctx context.Context) ([]TV, error) {
@@ -183,12 +191,17 @@ func connectPaired(ctx context.Context, entries []TV, peer Peer, cert tls.Certif
 			continue
 		}
 		problem = ErrNegotiation
-		ctl := &Control{channel: stream, ID: peer.ID, Remote: tv.Control, Local: stream.LocalAddr().(*net.TCPAddr).AddrPort().Addr().Unmap()}
+		addr, ok := stream.LocalAddr().(*net.TCPAddr)
+		if !ok || addr == nil {
+			problem = errors.Join(problem, stream.Close())
+			continue
+		}
+		ctl := &Control{channel: stream, ID: peer.ID, Remote: tv.Control, Local: addr.AddrPort().Addr().Unmap()}
 		if err = ctl.negotiate(); err == nil {
 			go ctl.keepAlive()
 			return ctl, nil
 		}
-		stream.Close()
+		problem = errors.Join(problem, stream.Close())
 	}
 	if ctx.Err() != nil {
 		return nil, ctx.Err()

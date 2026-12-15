@@ -242,6 +242,11 @@
       "file": "checker-qual-android-4.5.0.jar",
       "url": "https://repo.maven.apache.org/maven2/org/checkerframework/checker-qual-android/4.5.0/checker-qual-android-4.5.0.jar",
       "sha256": "d118db8d6543519ae693ced634fbda6852cfa3d2cce459d0f789c2ed949899b1"
+    },
+    "golangci-lint": {
+      "file": "golangci-lint-2.16.0-darwin-arm64.tar.gz",
+      "url": "https://github.com/golangci/golangci-lint/releases/download/v2.16.0/golangci-lint-2.16.0-darwin-arm64.tar.gz",
+      "sha256": "8f3104e0d219eab74e020263cc3b7a19f5b8868bbf4778ccce2eaaa86bfe5bcf"
     }
   },
   "cargo": "45e720c88b7961e6c5959c8887e01fbc5b8eb40ecd4433648e8d7bc16da79181",
@@ -335,9 +340,9 @@
     "scripts/verify-engine.py": "95ec81e27415664017423620db019c11b55fc729a272d26080bb515d18a15f72",
     "scripts/rust_checks.py": "9a870f6c65f758884d349d7c14f6f89868487ccb02d0ca743f63176c87c74aaa",
     "scripts/shaders.py": "fbc53cfe2442f22c73780489261ae7f733aaae7adc37ee6454c9932d5831d6e3",
-    "scripts/inputs.py": "b4c27b7d897d1b04f09253abd0f54033faf14fa09f39af24af16d3f6fd22f8b5",
+    "scripts/inputs.py": "0e54f4e4d28c5a283972a4419e70a5853c8b1eee87fda3e3d85e4b7f9f15e0f0",
     "scripts/build-engine.sh": "5589666a15adf1cf61214bb2013d6e7298b9b9fa7daebcf4f06004fe88302273",
-    "scripts/quality.py": "28f4e3ac75c390c78c4a82f7ba0ae576bc24fcb6892a4c60c0ee5740c4fbcc3f",
+    "scripts/quality.py": "4b30f28148c9d9878e16fbefbea915973581435e2a8ca0e97cf354b66f4b9f23",
     "scripts/java-check.sh": "3024d1b6ba9ac37f98d6ab6656f7f6111e3f9b02b30fbaa58dfd586cae9db1d1",
     "scripts/android.astub": "fabeb3dce3673eb24dee6ce6be5a80120671450ba0757a18dee254938dda5d86",
     "scripts/native-warnings.sh": "edfd34000c0d402f1a1eb65b1a270a0160334728edcf1b94094a9ef6373f73f8"
@@ -379,7 +384,8 @@
     "staticcheck": "2026.2.2",
     "mypy": "2.4.1",
     "xcodeBuild": "27C47",
-    "checker": "4.5.0"
+    "checker": "4.5.0",
+    "golangci-lint": "2.16.0"
   },
   "resolved_patches": {
     "gles.rs": "e4e05152fde4aee401578c5af942be520f5f1ae27ddda1923afb954978dfc6cf",
@@ -391,7 +397,8 @@
     "staticcheck": "de96a75c05f1074441ebb67cc9776ed21cf0b82f51801d04b003a949eb43d046",
     "glslang": "82d11011f03358178e084e71dee0868841945e93ed1bf18eb1210a3036ade04d",
     "cargo-clippy": "89f22e83b7530e161335f56c324c58f923a94cec3bda4b55526bb8d1a4ccd104",
-    "clippy-driver": "47a64d7aebc87cabc5b0547d7eb84a8e201120a37cf405e24b6682637a314127"
+    "clippy-driver": "47a64d7aebc87cabc5b0547d7eb84a8e201120a37cf405e24b6682637a314127",
+    "golangci-lint": "aba30098b60b72d4ea7d4567e9116eefb2d4691b85cb5ecd275d13bb37063de9"
   },
   "unsafeReviews": {
     "gles.rs": {
@@ -417,5 +424,11 @@
   "javaFiles": {
     "javac": "e955df2c3c8020e5b749d6e0902a993456209350e2e0e6aa7bfc99ee1f8fac07",
     "java": "57dbc4f39f50929ae0f5cf0e6790ad1ce0e8e66901126d9f0da53e34053a3848"
+  },
+  "goChecks": {
+    "scripts/golangci.yml": "9f5dbba33754c11d96771a33f5adf291e36f0300354de647310887129990de7e",
+    "scripts/go-check.sh": "def51830e1f4cdd84ec938b535b5f327ef85a65ef1cfcc204104e3882b6c09ef",
+    "mac/cmd/checktypes/main.go": "2107be9c1ddfbf0222f5007581db7b9f1de2467d00961db6e22d88001f912961",
+    "mac/cmd/checktypes/inferred.go": "2922160fef248fdf7027a3768bccbd6d8e8d247cee899e5c5e47c137f3c8e3f1"
   }
 }
