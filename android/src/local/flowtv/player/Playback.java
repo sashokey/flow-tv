@@ -198,7 +198,10 @@ final class Playback implements SurfaceHolder.Callback {
     boolean onKey(int code,KeyEvent event) {
         if (selected == null) return false;
         PlaybackControls.Command command = controls.onKey(code,event.getRepeatCount());
-        if (command == PlaybackControls.Command.SYSTEM) return false;
+        if (command == PlaybackControls.Command.SYSTEM) {
+            if (PlaybackControls.horizontal(code)) scheduleHide();
+            return false;
+        }
         perform(command);
         return true;
     }
@@ -239,6 +242,10 @@ final class Playback implements SurfaceHolder.Callback {
         }
         controls.reveal();
         overlay.reveal();
+        scheduleHide();
+    }
+
+    private void scheduleHide() {
         ui.removeCallbacks(hide);
         if (!paused) ui.postDelayed(hide,3500);
     }
