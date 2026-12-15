@@ -1,0 +1,205 @@
+package main
+
+import (
+	"context"
+	"net/url"
+	"os"
+	"path/filepath"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+func movie(t *testing.T) *url.URL {
+	p := filepath.Join(t.TempDir(), "one film ミ #.mkv")
+	if e := os.WriteFile(p, []byte("selection"), 0600); e != nil {
+		t.Fatal(e)
+	}
+	return &url.URL{Scheme: "file", Path: p}
+}
+func TestInvalidSelectionNeverStartsSession(t *testing.T) {
+	m := &movies{launch: func(context.Context, *os.File, os.FileInfo) error { t.Fatal("opened invalid file"); return nil }}
+	for _, uri := range []*url.URL{nil, {Scheme: "https", Host: "example.invalid", Path: "/x"}, {Scheme: "file", Path: t.TempDir()}, {Scheme: "file", Host: "foreign", Path: "/x"}, {Scheme: "file", Path: "relative"}, {Scheme: "file", Path: "/missing.mkv"}} {
+		if m.OpenMovie(context.Background(), uri) == nil {
+			t.Fatal("invalid selection")
+		}
+	}
+}
+func TestActionExitKeepsServerAlive(t *testing.T) {
+	var session context.Context
+	m := &movies{launch: func(ctx context.Context, f *os.File, _ os.FileInfo) error {
+		session = ctx
+		f.Close()
+		return nil
+	}}
+	defer m.stop()
+	if err := m.OpenMovie(context.Background(), movie(t)); err != nil {
+		t.Fatal(err)
+	}
+	if session.Err() != nil {
+		t.Fatal("released at action return")
+	}
+}
+func TestSecondLaunchRevokesFirst(t *testing.T) {
+	var calls []context.Context
+	m := &movies{launch: func(ctx context.Context, f *os.File, _ os.FileInfo) error {
+		defer f.Close()
+		if len(calls) > 0 && calls[0].Err() == nil {
+			t.Fatal("overlap")
+		}
+		calls = append(calls, ctx)
+		return nil
+	}}
+	defer m.stop()
+	for i := 0; i < 2; i++ {
+		if e := m.OpenMovie(context.Background(), movie(t)); e != nil {
+			t.Fatal(e)
+		}
+	}
+	if len(calls) != 2 || calls[1].Err() != nil {
+		t.Fatal("wrong session")
+	}
+}
+func TestCanceledOpen(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Nanosecond)
+	defer cancel()
+	<-ctx.Done()
+	m := &movies{launch: func(context.Context, *os.File, os.FileInfo) error { t.Fatal("canceled selection"); return nil }}
+	if m.OpenMovie(ctx, movie(t)) == nil {
+		t.Fatal("ignored cancellation")
+	}
+}
+func TestFailedEnrollmentNotSaved(t *testing.T) {
+	store := new(memoryKey)
+	trial := newPendingVault(store, new(memoryKey))
+	if trial.Save([]byte{1}) != nil || store.writes != 0 {
+		t.Fatal("premature save")
+	}
+	if e := trial.commit(); e != nil || store.writes != 1 {
+		t.Fatal("not saved")
+	}
+}
+func TestFileChangedWhilePairing(t *testing.T) {
+	for _, replace := range []bool{false, true} {
+		uri := movie(t)
+		m := &movies{prepare: func(context.Context) error {
+			if replace {
+				if e := os.Rename(uri.Path, uri.Path+".original"); e != nil {
+					return e
+				}
+			}
+			return os.WriteFile(uri.Path, []byte("different"), 0600)
+		}, launch: func(context.Context, *os.File, os.FileInfo) error { t.Fatal("served replacement"); return nil }}
+		if e := m.OpenMovie(context.Background(), uri); e != invalidFile {
+			t.Fatal("missed changed file")
+		}
+	}
+}
+func TestPendingSelectionSuperseded(t *testing.T) {
+	uri := movie(t)
+	first := make(chan struct{})
+	unblock := make(chan struct{})
+	calls := make(chan string, 2)
+	done := make(chan error, 2)
+	var count atomic.Int32
+	m := &movies{report: func(err error) { done <- err }, prepare: func(ctx context.Context) error {
+		if count.Add(1) == 1 {
+			close(first)
+			<-unblock
+		}
+		return nil
+	}, launch: func(ctx context.Context, f *os.File, _ os.FileInfo) error {
+		defer f.Close()
+		calls <- f.Name()
+		return nil
+	}}
+	defer m.stop()
+	if err := m.OpenMovie(context.Background(), uri); err != nil {
+		t.Fatal(err)
+	}
+	<-first
+	latest := movie(t)
+	if err := m.OpenMovie(context.Background(), latest); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case name := <-calls:
+		if name != latest.Path {
+			t.Fatal("wrong client")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("overlap stalled")
+	}
+	close(unblock)
+	a, b := <-done, <-done
+	if !((a == nil && b == context.Canceled) || (a == context.Canceled && b == nil)) || len(calls) != 0 {
+		t.Fatal("late first launch")
+	}
+}
+func TestSameSelectionRepeated(t *testing.T) {
+	uri := movie(t)
+	var n int
+	m := &movies{launch: func(ctx context.Context, f *os.File, _ os.FileInfo) error { n++; return f.Close() }}
+	defer m.stop()
+	for range 2 {
+		if e := m.OpenMovie(context.Background(), uri); e != nil {
+			t.Fatal(e)
+		}
+	}
+	if n != 2 {
+		t.Fatal("discarded genuine repeated selection")
+	}
+}
+func TestCanceledPairingClosesSelectedFile(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	m := &movies{prepare: func(context.Context) error { cancel(); return nil },
+		launch: func(context.Context, *os.File, os.FileInfo) error { t.Fatal("sent canceled selection"); return nil }}
+	if e := m.OpenMovie(ctx, movie(t)); e != context.Canceled {
+		t.Fatal("missed cancellation")
+	}
+}
+func TestEnrollmentCanResumeAfterInterruptedLaunch(t *testing.T) {
+	ready := new(memoryKey)
+	pending := new(memoryKey)
+	first := newPendingVault(ready, pending)
+	if err := first.Save([]byte{7, 9, 13}); err != nil {
+		t.Fatal(err)
+	}
+	if ready.writes != 0 {
+		t.Fatal("premature active pairing")
+	}
+	first.close()
+	again := newPendingVault(ready, pending)
+	defer again.close()
+	data, err := again.Load()
+	if err != nil || len(data) != 3 || data[2] != 13 {
+		t.Fatal("lost verified remote pairing")
+	}
+	if err = again.commit(); err != nil || ready.writes != 1 || ready.data[0] != 7 {
+		t.Fatal("did not commit after verified challenge")
+	}
+	if len(pending.data) > 0 {
+		t.Fatal("stale pending identity")
+	}
+}
+func (m *memoryKey) Forget() error { clear(m.data); m.data = nil; return nil }
+func TestRepairDiscardsOnlyPending(t *testing.T) {
+	ready := &memoryKey{data: []byte{5}}
+	draft := &memoryKey{data: []byte{9}}
+	trial := newPendingVault(ready, draft)
+	if _, e := trial.Load(); e != nil {
+		t.Fatal(e)
+	}
+	if trial.restart() != nil {
+		t.Fatal("reset failed")
+	}
+	if _, e := trial.Load(); e == nil || ready.data[0] != 5 {
+		t.Fatal("old checkpoint restored or active binding lost")
+	}
+	if trial.Save([]byte{7}) != nil || ready.data[0] != 5 {
+		t.Fatal("premature replacement")
+	}
+	if trial.commit() != nil || ready.data[0] != 7 {
+		t.Fatal("replacement failed")
+	}
+}

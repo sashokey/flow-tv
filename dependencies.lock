@@ -1,0 +1,302 @@
+{
+  "editor": {
+    "project": "flow-tv",
+    "commit": "badc0debd33fe4034d0557bc736b9e0b7cfaf784",
+    "support": [
+      "patches",
+      "scripts",
+      "opensvpflow"
+    ],
+    "editable": [
+      "crates/svpflow2/src/lib.rs",
+      "crates/svpflow2/src/reference.rs",
+      "crates/svpflow2/src/gles.rs"
+    ]
+  },
+  "archiveLinks": {
+    "harfbuzz.tar.gz": {
+      "CLAUDE.md": "AGENTS.md"
+    },
+    "ndk.zip": {
+      "android-ndk-r30/toolchains/llvm/prebuilt/darwin-x86_64/bin/clang": "clang-21",
+      "android-ndk-r30/toolchains/llvm/prebuilt/darwin-x86_64/bin/clang++": "clang",
+      "android-ndk-r30/toolchains/llvm/prebuilt/darwin-x86_64/bin/clang-cl": "clang",
+      "android-ndk-r30/toolchains/llvm/prebuilt/darwin-x86_64/bin/ld": "ld.lld",
+      "android-ndk-r30/toolchains/llvm/prebuilt/darwin-x86_64/bin/ld.lld": "lld",
+      "android-ndk-r30/toolchains/llvm/prebuilt/darwin-x86_64/bin/ld64.lld": "lld",
+      "android-ndk-r30/toolchains/llvm/prebuilt/darwin-x86_64/bin/lld-link": "lld",
+      "android-ndk-r30/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-addr2line": "llvm-symbolizer",
+      "android-ndk-r30/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-dlltool": "llvm-ar",
+      "android-ndk-r30/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-lib": "llvm-ar",
+      "android-ndk-r30/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-ranlib": "llvm-ar",
+      "android-ndk-r30/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-readelf": "llvm-readobj",
+      "android-ndk-r30/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-strip": "llvm-objcopy",
+      "android-ndk-r30/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-windres": "llvm-rc",
+      "android-ndk-r30/toolchains/llvm/prebuilt/darwin-x86_64/bin/perf2bolt": "llvm-bolt",
+      "android-ndk-r30/toolchains/llvm/prebuilt/darwin-x86_64/bin/wasm-ld": "lld",
+      "android-ndk-r30/toolchains/llvm/prebuilt/darwin-x86_64/lib/libxml2.dylib": "libxml2.2.dylib",
+      "android-ndk-r30/toolchains/llvm/prebuilt/darwin-x86_64/lib/python3.11/site-packages/lldb/_lldb.cpython-311-darwin.so": "../../../liblldb.dylib",
+      "android-ndk-r30/toolchains/llvm/prebuilt/darwin-x86_64/lib/python3.11/site-packages/lldb/lldb-argdumper": "../../../../bin/lldb-argdumper",
+      "android-ndk-r30/toolchains/llvm/prebuilt/darwin-x86_64/python3/bin/python3": "python3.11",
+      "android-ndk-r30/toolchains/llvm/prebuilt/darwin-x86_64/python3/bin/python3-intel64": "python3.11-intel64",
+      "android-ndk-r30/toolchains/llvm/prebuilt/darwin-x86_64/python3/lib/pkgconfig/python3-embed.pc": "python-3.11-embed.pc",
+      "android-ndk-r30/toolchains/llvm/prebuilt/darwin-x86_64/python3/lib/pkgconfig/python3.pc": "python-3.11.pc",
+      "android-ndk-r30/toolchains/llvm/prebuilt/darwin-x86_64/python3/share/man/man1/python3.1": "python3.11.1"
+    },
+    "placebo.tar.gz": {
+      "AGENTS.md": "CONTRIBUTING.md"
+    }
+  },
+  "archives": {
+    "ass": {
+      "file": "ass.tar.gz",
+      "repository": "https://github.com/libass/libass",
+      "revision": "e8d515ae1b7021fa2c888daec730b7a90bd6f276",
+      "sha256": "bda567f0700c925d26729099bc86810a1e48c1fd3a2ce6e65267d24a814046ee",
+      "url": "https://codeload.github.com/libass/libass/tar.gz/e8d515ae1b7021fa2c888daec730b7a90bd6f276"
+    },
+    "cargo": {
+      "file": "cargo-1.100.1-aarch64-apple-darwin.tar.xz",
+      "sha256": "cac3f5071773bce283547d7077c6503762d416f30eaf6cfdb0fca7664bd1887f",
+      "url": "https://static.rust-lang.org/dist/2026-11-27/cargo-1.100.1-aarch64-apple-darwin.tar.xz"
+    },
+    "ffmpeg": {
+      "file": "ffmpeg.tar.gz",
+      "repository": "https://github.com/FFmpeg/FFmpeg",
+      "revision": "39c3d594c46c49de66defc41c7c44d585a2742ae",
+      "sha256": "d4b0c89da1cd86f5222723efffc089de7f0110d64678225bd5e9e068a7049ec7",
+      "url": "https://codeload.github.com/FFmpeg/FFmpeg/tar.gz/39c3d594c46c49de66defc41c7c44d585a2742ae"
+    },
+    "freetype": {
+      "file": "freetype.tar.gz",
+      "repository": "https://github.com/freetype/freetype",
+      "revision": "8b95290f30fea1c9d74d32f6182bfa5de93a0fc6",
+      "sha256": "0d65c7f3ef36badcc831c069a89e3315c2d5a8f1d66d5a5feb2d11e4f3fb0c32",
+      "url": "https://codeload.github.com/freetype/freetype/tar.gz/8b95290f30fea1c9d74d32f6182bfa5de93a0fc6"
+    },
+    "fribidi": {
+      "file": "fribidi.tar.gz",
+      "repository": "https://github.com/fribidi/fribidi",
+      "revision": "15393e4937aa95bcf865d92143735746aeb654fa",
+      "sha256": "3e8c03cf8182ff3570a3696c7efd3c456f1fcf288a509b588abe67fc2ff4f630",
+      "url": "https://codeload.github.com/fribidi/fribidi/tar.gz/15393e4937aa95bcf865d92143735746aeb654fa"
+    },
+    "harfbuzz": {
+      "file": "harfbuzz.tar.gz",
+      "repository": "https://github.com/harfbuzz/harfbuzz",
+      "revision": "ae8e111455a430fc51e6abe1555435192ff5db7d",
+      "sha256": "db40dcd1912fe1824bdc5085fb4cf00acbdb85e6b079c68d6f5227f3bacc614d",
+      "url": "https://codeload.github.com/harfbuzz/harfbuzz/tar.gz/ae8e111455a430fc51e6abe1555435192ff5db7d"
+    },
+    "jinja2": {
+      "file": "jinja2-3.1.6-py3-none-any.whl",
+      "sha256": "85ece4451f492d0c13c5dd7c13a64681a86afae63a5f347908daf103ce6d2f67",
+      "url": "https://files.pythonhosted.org/packages/62/a1/3d680cbfd5f4b8f15abc1d571870c5fc3e594bb582bc3b64ea099db13e56/jinja2-3.1.6-py3-none-any.whl"
+    },
+    "markupsafe": {
+      "file": "markupsafe-3.0.4-cp315-cp315-macosx_11_0_arm64.whl",
+      "sha256": "ae9dcb8fbe244cb82f8a6458b455b927a03685e383d9bacf1ea5ce180b96dc97",
+      "url": "https://files.pythonhosted.org/packages/96/24/3ec292b44064c16229e064d770b2625bd8ea941aa61f44905a9fa44942c0/markupsafe-3.0.4-cp315-cp315-macosx_11_0_arm64.whl"
+    },
+    "meson": {
+      "file": "meson-1.12.1-py3-none-any.whl",
+      "sha256": "930bc7542cbd9f57009e182fd014eba48cf1a0180a7b9006d2d32d8f168d8b02",
+      "url": "https://files.pythonhosted.org/packages/57/99/36cd25f9598eef70db97577440a70a360af505f6f01c2338a18d1556079c/meson-1.12.1-py3-none-any.whl"
+    },
+    "mpv": {
+      "file": "mpv.tar.gz",
+      "repository": "https://github.com/mpv-player/mpv",
+      "revision": "55de5f1627c4a1b308fb08d420a34d09798a34ec",
+      "sha256": "70f74000abd55d42e2c60f02ded4558a5e86b82b77ea59b482fad31e09293db5",
+      "url": "https://codeload.github.com/mpv-player/mpv/tar.gz/55de5f1627c4a1b308fb08d420a34d09798a34ec"
+    },
+    "ndk": {
+      "file": "ndk.zip",
+      "sha256": "d125634de97b26deb1e1bb1a562f9d839aa5803d1784a1e414485f5ccbe6739f",
+      "url": "https://dl.google.com/android/repository/android-ndk-r30-darwin.zip"
+    },
+    "ninja": {
+      "file": "ninja-1.13.2-py3-none-macosx_10_9_universal2.whl",
+      "sha256": "fd82e26c0706ad4ab88e5fdd26f3fab0a987a90f810160f6c322e752c6af298b",
+      "url": "https://files.pythonhosted.org/packages/b5/b8/90a9518f2264637084d6199bc20c2f3fb97fefc4c474d277720150c3bd6d/ninja-1.13.2-py3-none-macosx_10_9_universal2.whl"
+    },
+    "openssl": {
+      "file": "openssl.tar.gz",
+      "repository": "https://github.com/openssl/openssl",
+      "revision": "e6d19b7ea82019f3b12f1dc6c291e4d7bda36e39",
+      "sha256": "cb6a1080edd2f71fd0cf785d57df479fe67998aa166151f407cb50e50db8fc62",
+      "url": "https://github.com/openssl/openssl/releases/download/openssl-4.1.1/openssl-4.1.1.tar.gz"
+    },
+    "osvp": {
+      "file": "osvp.tar.gz",
+      "repository": "https://github.com/Z1xus/open-svpflow",
+      "revision": "badc0debd33fe4034d0557bc736b9e0b7cfaf784",
+      "sha256": "21f5503130313a9297c85c03b91b0530186b75b6e7e0dee6afa640d98e3cffd5",
+      "url": "https://codeload.github.com/Z1xus/open-svpflow/tar.gz/badc0debd33fe4034d0557bc736b9e0b7cfaf784"
+    },
+    "pkgconf": {
+      "file": "pkgconf.tar.gz",
+      "repository": "https://github.com/pkgconf/pkgconf",
+      "revision": "bacba0d7fa40da2e36faae32bfc09f4d60f5cd7b",
+      "sha256": "709dcb86ab51e6457a7b8e0d2803f4171f24a61b7df92b63ba6817e74d59001b",
+      "url": "https://codeload.github.com/pkgconf/pkgconf/tar.gz/bacba0d7fa40da2e36faae32bfc09f4d60f5cd7b"
+    },
+    "placebo": {
+      "file": "placebo.tar.gz",
+      "repository": "https://github.com/haasn/libplacebo",
+      "revision": "4509580ffdf8ef39d9d2aa20c594a98e4fb2eb1d",
+      "sha256": "c4e7ea469a44df56b327727ed26a39227d1d5ddb8edea930f4dd8c97ce03277d",
+      "url": "https://codeload.github.com/haasn/libplacebo/tar.gz/4509580ffdf8ef39d9d2aa20c594a98e4fb2eb1d"
+    },
+    "rust-std": {
+      "file": "rust-std-1.100.1-aarch64-apple-darwin.tar.xz",
+      "sha256": "8095a1b29a4ea8cc9233515a47aacc7708c2ff79a5b9b914242ce4dff1627b84",
+      "url": "https://static.rust-lang.org/dist/2026-11-27/rust-std-1.100.1-aarch64-apple-darwin.tar.xz"
+    },
+    "rust-std-arm": {
+      "file": "rust-std-1.100.1-armv7-linux-androideabi.tar.xz",
+      "sha256": "1353b48156d3e57226cf78a71dea9619c12977120f3f103a4659e4ca21e565c3",
+      "url": "https://static.rust-lang.org/dist/2026-11-27/rust-std-1.100.1-armv7-linux-androideabi.tar.xz"
+    },
+    "rustc": {
+      "file": "rustc-1.100.1-aarch64-apple-darwin.tar.xz",
+      "sha256": "48a4996564c1abca4cc127fb6c4a074fa3f30a5a4e28541352410507dd994201",
+      "url": "https://static.rust-lang.org/dist/2026-11-27/rustc-1.100.1-aarch64-apple-darwin.tar.xz"
+    },
+    "vulkan": {
+      "file": "vulkan.tar.gz",
+      "repository": "https://github.com/KhronosGroup/Vulkan-Headers",
+      "revision": "27673755cc88467e5d201001df7152475275a97f",
+      "sha256": "33e943c7899689f9638e0b76f615c42aa9b73b4344c0bc816f60837ed08b8da5",
+      "url": "https://codeload.github.com/KhronosGroup/Vulkan-Headers/tar.gz/27673755cc88467e5d201001df7152475275a97f"
+    }
+  },
+  "cargo": "45e720c88b7961e6c5959c8887e01fbc5b8eb40ecd4433648e8d7bc16da79181",
+  "crates": {
+    "cfg-if-1.0.4.crate": "9330f8b2ff13f34540b44e946ef35111825727b38d33286ef986142615121801",
+    "crossbeam-deque-0.8.7.crate": "5181e0de7b61eb03a81e347d6dd8797bae9da5146707b51077e2d71a54ec0ceb",
+    "crossbeam-epoch-0.9.20.crate": "2d6914041f254d6e9176c01941b21115dcfb7089e55135a35411081bd106ef3f",
+    "crossbeam-utils-0.8.22.crate": "61803da095bee82a81bb1a452ecc25d3b2f1416d1897eb86430c6159ef717c17",
+    "either-1.16.0.crate": "91622ff5e7162018101f2fea40d6ebf4a78bbe5a49736a2020649edf9693679e",
+    "libloading-0.9.0.crate": "754ca22de805bb5744484a5b151a9e1a8e837d5dc232c2d7d8c2e3492edc8b60",
+    "rayon-1.12.0.crate": "fb39b166781f92d482534ef4b4b1b2568f42613b53e5b6c160e24cfbfa30926d",
+    "rayon-core-1.13.0.crate": "22e18b0f0062d30d4230b2e85ff77fdfe4326feb054b9783a3460d8435c8ab91",
+    "wasm_sync-0.1.2.crate": "cff360cade7fec41ff0e9d2cda57fe58258c5f16def0e21302394659e6bbb0ea"
+  },
+  "generated": {
+    "flow_shader.h": "52cb4bb15ade5b0e70852ea8c0e4b71ee4d4c850fffcff64af17f70fabafa86c",
+    "gles.rs": "3ba5e5833aad5cd78b11742f412dd2b06350c3bfbc6e4ca8455a9f2d7ab2d72f",
+    "lib.rs": "39bf8e9185d12f6401aaa4bb0369fe4c58514217df27a1ca83277fc2a447f05c",
+    "reference.rs": "cdedb4ba75663a4d31314ce3be482f6989bb99db118f79b25629b7a719816cbc"
+  },
+  "inputs": {
+    "gpu.rs": "9c9744180045eee90f1ddf59890d993108dff99a14e717a1840262a4e4d95fbf",
+    "lib.rs": "49dd81c9c7f61ac1d34dceb7a96252e7d3cc8c48d93669559712b0d6ae27fb02",
+    "reference.rs": "3132e9076b217e747a4028bf4abbf18b77750c965eeb007503ecef0e758811bc"
+  },
+  "materials": {
+    "host/go/LICENSE": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
+    "host/go/PATENTS": "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc",
+    "host/go/src/vendor/golang.org/x/crypto/LICENSE": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
+    "host/go/src/vendor/golang.org/x/crypto/PATENTS": "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc",
+    "host/go/src/vendor/golang.org/x/net/LICENSE": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
+    "host/go/src/vendor/golang.org/x/net/PATENTS": "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc",
+    "host/go/src/vendor/golang.org/x/sys/LICENSE": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
+    "host/go/src/vendor/golang.org/x/sys/PATENTS": "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc",
+    "host/go/src/vendor/golang.org/x/text/LICENSE": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
+    "host/go/src/vendor/golang.org/x/text/PATENTS": "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc",
+    "src/ass/COPYING": "f7e30699d02798351e7f839e3d3bfeb29ce65e44efa7735c225464c4fd7dfe9c",
+    "src/ffmpeg/COPYING.GPLv3": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
+    "src/ffmpeg/COPYING.LGPLv2.1": "246041b6ecf9bc32d718a62c57877c78b5eb397b6467e74ed7ae2626ab189c30",
+    "src/ffmpeg/COPYING.LGPLv3": "da7eabb7bafdf7d3ae5e9f223aa5bdc1eece45ac569dc21b3b037520b4464768",
+    "src/ffmpeg/LICENSE.md": "e6dc72d5665a1ebd6dcc841de59278dad4ca77ecc47b03f1064a55c3e9ea8bb8",
+    "src/freetype/LICENSE.TXT": "bd36c8b474855fa294c2ec5c184544478ef3720aad37d65a6296a4f264fd2d3b",
+    "src/freetype/README": "ed126539987467de8d86906f159a3f6b2cbb7399e667bf52313ba245d3bf2425",
+    "src/freetype/docs/FTL.TXT": "5a5ee54c5001bbad1cdc1a57cc3dd4c42199b2da09d39c7ee41fab002d02967f",
+    "src/fribidi/COPYING": "20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95",
+    "src/harfbuzz/COPYING": "4bd8beed1fd1783d8ca8c3bdd2272d26b6edd28b2c5091bfbe41c77af513f540",
+    "src/harfbuzz/COPYING.unicode": "e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96",
+    "src/harfbuzz/src/ms-use/COPYING": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383",
+    "src/mpv/Copyright": "bfe9ee4cceabcb8ecbfadf208d04156f73d801e6a57369a5606bb8341e204a23",
+    "src/mpv/LICENSE.LGPL": "72b672113d642cbb8ef5dcc76938db801983c56e50b1400ab930f1a64d6dc8d9",
+    "src/openssl/LICENSE.txt": "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a",
+    "src/osvp/LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+    "src/osvp/pyproject.toml": "d69aa1cf9d88b41889a97dc6bd7dc2a142dadc21ddcc4317dd5ca4d5ac43ca3b",
+    "src/pkgconf/COPYING": "055a265b839672a62f590869b0a1f8e4f5147e8f073c9ba77b17b8d7ad653966",
+    "src/placebo/LICENSE": "b3aa400aca6d2ba1f0bd03bd98d03d1fe7489a3bbb26969d72016360af8a5c9d",
+    "src/vulkan/LICENSE.md": "95ad366d23fadf701d355bc45fb8b82ae2d700239471d35d41286ac3b08ff903",
+    "src/vulkan/LICENSES/Apache-2.0.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "src/vulkan/LICENSES/MIT.txt": "1ca3502222d967f3be5751c55f6b7ee735b5383909c3b501495f54b216dbf227",
+    "tools/android-ndk-r30/NOTICE": "a3c12eee897f63991da71464b690433a15d0d74a508ce0e275436279bdcaff58",
+    "tools/android-ndk-r30/NOTICE.toolchain": "6b8633011d874b75629180e60de13ebfd546a10e56dc7d0380a35f6609f30617",
+    "tools/share/doc/rust/COPYRIGHT-library.html": "626556344c12679d7cab2c1aa2ce80de01937b62c2c88c62f0650a469be18799",
+    "tools/share/doc/rust/licenses/Apache-2.0.txt": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff",
+    "tools/share/doc/rust/licenses/BSD-2-Clause.txt": "f32fb3b417a194167cfad068223fc975ba96c5960513a10f66a3c28720aec1df",
+    "tools/share/doc/rust/licenses/CC-BY-SA-4.0.txt": "23ee78c8bae49cf08ea2f0c84945c66b987ebe4520881fb51b3dad4fb43d07c2",
+    "tools/share/doc/rust/licenses/GCC-exception-3.1.txt": "a3966c9410ef94a1efbfa9ec04e9c1994026a70623fbf0885ce36737bfba3b54",
+    "tools/share/doc/rust/licenses/GPL-2.0-only.txt": "54b212ba1f97f6948fa5486239ab505dd820b02e50cbfd296b4062c8609a70af",
+    "tools/share/doc/rust/licenses/GPL-3.0-or-later.txt": "05315fce6c35f79b8a35454828995fa26336f235895ac64557abc028f4ffcea2",
+    "tools/share/doc/rust/licenses/ISC.txt": "0ff61769b238634e042ab759dddfd104a8e69d091e3600ae3410e401a6164381",
+    "tools/share/doc/rust/licenses/LLVM-exception.txt": "e34c58338bd89d43e709e226610d8f32b3e3c47f4ad9a99a8dc1d4ac7842488e",
+    "tools/share/doc/rust/licenses/MIT.txt": "b85dcd3e453d05982552c52b5fc9e0bdd6d23c6f8e844b984a88af32570b0cc0",
+    "tools/share/doc/rust/licenses/NCSA.txt": "39cb0234065c92b9e6cee3830cbb52b1aa289aa8fe9ba2e66730fec5cf05c630",
+    "tools/share/doc/rust/licenses/OFL-1.1.txt": "8eea8287e5876b539670cadb82e99f9a7afddec6f6730811be1daf25d2e9bcfd",
+    "tools/share/doc/rust/licenses/Unicode-3.0.txt": "f5062c9a188d81dfe66b56db4182dcf9e4b17c0d9b0d311a8e20b3a1b075c443"
+  },
+  "patchOutputs": {
+    "dispatch": "44dd83d6bb238b1e454a0a6015df1d88b225452524107fe8deabffbc9c69e638"
+  },
+  "patchTools": {
+    "opensvpflow/dispatch.rs": "78a1dc62fcd4745259acccc5275587a2d058f74e168e7ed9dd7c5fcdb71552bb",
+    "opensvpflow/generate.py": "f1408c6e00c4798bfd1e6dc9d73c1f5eac1aa6f5e3eca0e755a42620f8d87e89",
+    "opensvpflow/render.py": "4c640b0030f5267f354e7ca6844cdb29200b3038d79e2ee1804b990956060570",
+    "opensvpflow/shader.sh": "5affe28656c0ae1a67ef2f099f66b4862aedd9b60ae3f3b24724f5e11458bd23",
+    "opensvpflow/synthesis.glsl": "3c6786e40500054507b3a4c0078f367c23442db1b74d29e01fd092d455d58753",
+    "patches.py": "545b7e903f621a04288b1fd74dfd7e64f1f42a3f4cfebab0c73d41cf3bc3af74",
+    "patches/gles.rs.sed": "f092fe5f9c6dd9b893b4d691ed187b4b5a1f1ef43dc75fef0c896addd9007ccb",
+    "patches/lib.rs.sed": "a95f270b1f407136235072d28e0c61128bd46497e782c575bcec485c2a9259e6",
+    "patches/reference.rs.sed": "1c7edf67fa075aa7a750a4205c0477620a084b2ddfd08bad358bfe102e50b953",
+    "scripts/link-player.sh": "09f8d835d75382aa4ecdccd432c3a9a424d4a1f526998c46ca4fe78a3dac8e6e",
+    "scripts/patch_project.py": "82b88f5a33b06bd02a662b33c27fda35380caaf3bcc79c366d5c1fd3c3f6d314",
+    "scripts/transform.sh": "c6a6a07968d0bdd25958f74c4ce3b580bcc1515cdd22fd0f6be786dff0ffad3c",
+    "scripts/verify-engine.py": "a9a67c1b2ab9843333c7829334c862a5241bad1017544cfca36a98269766e6a0"
+  },
+  "release": {
+    "render/flow_shader.h": "25c32dedc3355aebd4f6c78243d2a131f4c518df25bc2711fdc127b8f4057471"
+  },
+  "sources": [
+    "osvp",
+    "mpv",
+    "ffmpeg",
+    "openssl",
+    "ass",
+    "pkgconf",
+    "freetype",
+    "fribidi",
+    "harfbuzz",
+    "placebo",
+    "vulkan"
+  ],
+  "toolHashes": {
+    "build-tools_r37_macosx.zip": "b5b1ac529028a49f11b596b89d9b34252e0f39388ee7dbd16ae3110f1c9c5722",
+    "go-darwin-arm64.tar.gz": "fc3e42ad253316ca380b8c79650e5949a2070035240bcba14020400eef19d2b0",
+    "platform-37.2_r02.zip": "17af98ec1427a1fed9ea278184aba71e53b87eca103655602f9fc64ef11ea4d3",
+    "rcodesign": "6c4623db45f1d89af439a2ce42fd65798ef56aaaa3e4ced48879be05f750aacb"
+  },
+  "tools": {
+    "apple-codesign": "0.29.0",
+    "build-tools": "37.0.0",
+    "go": "1.27.5",
+    "jdk": "25.0.4.1",
+    "ndk": "30.0.16248370",
+    "platform": "37.2",
+    "python": "3.15.3",
+    "rust": "1.100.1",
+    "xcode": "27.2"
+  },
+  "resolved_patches": {
+    "gles.rs": "f092fe5f9c6dd9b893b4d691ed187b4b5a1f1ef43dc75fef0c896addd9007ccb",
+    "lib.rs": "a95f270b1f407136235072d28e0c61128bd46497e782c575bcec485c2a9259e6",
+    "reference.rs": "1c7edf67fa075aa7a750a4205c0477620a084b2ddfd08bad358bfe102e50b953"
+  }
+}

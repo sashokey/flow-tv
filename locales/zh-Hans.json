@@ -1,0 +1,33 @@
+{
+  "app_name": "Flow TV",
+  "remote_failed": "电视已响应，但无法建立遥控连接。请重新打开 Flow TV 再试。",
+  "player_unreachable": "已连接电视，但播放器未确认启动。请重新打开 Flow TV 再试。",
+  "finder_play_on_tv": "在电视上播放",
+  "pair_enter_code": "请输入电视上显示的配对码。",
+  "pair_failed": "配对失败。请检查配对码并重试。",
+  "local_network_usage": "Flow TV 使用本地网络查找电视并传输所选视频。",
+  "source_invalid": "请选择一个可用的本地视频文件。",
+  "play": "播放",
+  "pause": "暂停",
+  "seek_forward": "快进 10 秒",
+  "seek_back": "快退 10 秒",
+  "stop": "停止",
+  "buffering": "正在缓冲…",
+  "paired_with": "已与 %1$s 配对",
+  "devices_found": {
+    "other": "找到 %1$d 台电视"
+  },
+  "discover": "查找电视",
+  "pair": "配对",
+  "cancel": "取消",
+  "retry": "重试",
+  "ready": "在访达中选择视频，然后选取“在电视上播放”。",
+  "no_tv": "找不到电视。请确保电视已开启并连接到同一网络。",
+  "link_invalid": "此请求无效或已过期。",
+  "playback_failed": "播放已停止。请检查网络连接并重试。",
+  "unsupported": "不支持此视频格式。",
+  "idle": "请在 Mac 上选择视频开始播放。",
+  "close": "关闭",
+  "repair": "重新配对",
+  "connecting": "正在连接…"
+}

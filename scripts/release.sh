@@ -1,0 +1,21 @@
+set -eu
+cd "$(dirname "$0")/.."
+: "${FLOW_STORE:?}" "${FLOW_PASSWORD:?}" "${FLOW_MAC_STORE:?}" "${FLOW_MAC_PASSWORD:?}"
+: "${FLOW_MAC_SHA256:?}" "${FLOW_ANDROID_SHA256:?}"
+mkdir -p "$1"
+out=$(cd "$1" && pwd)
+case "$out/" in "$PWD/"*) exit 2 ;; esac
+if test -n "$(ls -A "$out")"; then exit 2; fi
+python3 -B scripts/host_tools.py "$out"
+. scripts/host-env.sh "$out"
+bash scripts/fetch.sh "$out"
+bash scripts/build-engine.sh "$out"
+bash scripts/build-deps.sh "$out"
+python3 -B opensvpflow/render.py "$out"
+python3 -B scripts/verify-engine.py release "$out"
+python3 -B scripts/notices.py "$out"
+cp patches.py "$out/relink/"
+cp -R patches "$out/relink/"
+bash scripts/test-deps.sh "$out"
+bash scripts/build-android.sh "$out"
+bash scripts/build-mac.sh "$out"

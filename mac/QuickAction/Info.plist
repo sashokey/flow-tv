@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0">
+<dict>
+    <key>CFBundleExecutable</key><string>Play</string>
+    <key>CFBundleIdentifier</key><string>local.flowtv.sender.play</string>
+    <key>CFBundleName</key><string>{{finder_play_on_tv}}</string>
+    <key>CFBundleDisplayName</key><string>{{finder_play_on_tv}}</string>
+    <key>CFBundlePackageType</key><string>XPC!</string>
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
+    <key>CFBundleShortVersionString</key><string>1.5.1</string>
+    <key>CFBundleVersion</key><string>1.5.1</string>
+    <key>NSExtension</key>
+    <dict>
+        <key>NSExtensionPointIdentifier</key><string>com.apple.services</string>
+        <key>NSExtensionPrincipalClass</key><string>Action</string>
+        <key>NSExtensionAttributes</key>
+        <dict>
+            <key>NSExtensionServiceRoleType</key><string>NSExtensionServiceRoleTypeViewer</string>
+            <key>NSExtensionServiceAllowsFinderPreviewItem</key><true/>
+            <key>NSExtensionServiceFinderPreviewIconName</key><string>NSTouchBarPlayTemplate</string>
+            <key>NSExtensionServiceAllowsTouchBarItem</key><true/>
+            <key>NSExtensionServiceTouchBarIconName</key><string>NSTouchBarPlayTemplate</string>
+            <key>NSExtensionActivationRule</key>
+            <string>extensionItems.@count == 1 AND SUBQUERY(extensionItems, $item, $item.attachments.@count == 1 AND SUBQUERY($item.attachments, $file, ANY $file.registeredTypeIdentifiers UTI-CONFORMS-TO "public.movie" OR ANY $file.registeredTypeIdentifiers UTI-CONFORMS-TO "public.video" OR ANY $file.registeredTypeIdentifiers UTI-CONFORMS-TO "public.file-url").@count == 1).@count == 1</string>
+        </dict>
+    </dict>
+</dict>
+</plist>

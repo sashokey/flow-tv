@@ -1,0 +1,171 @@
+from pathlib import Path
+import hashlib
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+OUT = Path(sys.argv.pop(1)).resolve()
+STOCK = OUT / "src/osvp"
+REL = Path("crates/svpflow2/src")
+
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def inventory(root):
+    return {f.relative_to(root): digest(f) for f in root.rglob("*") if f.is_file()}
+
+
+class Transform(unittest.TestCase):
+    def setUp(self):
+        self.tool = ROOT / "scripts/transform.sh"
+        self.assertTrue(self.tool.is_file())
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.dest = Path(self.temp.name) / "generated files"
+
+    def run_transform(self, src, dest):
+        return subprocess.run(["bash", self.tool, src, dest], capture_output=True)
+
+    def test_wrong_input_rejected(self):
+        source = self.dest.parent / "damaged"
+        shutil.copytree(STOCK, source)
+        with (source/REL/"gpu.rs").open("ab") as f:
+            f.write(b"x")
+        self.assertNotEqual(self.run_transform(source,self.dest).returncode,0)
+        self.assertFalse((self.dest/"flow_shader.h").exists())
+
+    def test_corrupted_cache(self):
+        import os
+        cache = self.dest.parent / "cache"
+        cache.mkdir()
+        entries = json.loads((ROOT / "dependencies.lock").read_text())["archives"]
+        first = next(iter(entries.values()))
+        (cache / first["file"]).write_bytes(b"partial")
+        result = subprocess.run([sys.executable, "-B", ROOT/"scripts/inputs.py", self.dest],
+            env={**os.environ,"FLOW_CACHE": str(cache)}, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(first["file"], result.stderr.decode())
+        self.assertFalse((self.dest/"src").exists())
+
+    def test_stock_build(self):
+        build = OUT / "native"
+        commands = json.loads((build/"mpv/compile_commands.json").read_text())
+        files = {Path(row["file"]).name for row in commands}
+        self.assertIn("vo_mediacodec_embed.c",files)
+        self.assertIn("ao_audiotrack.c",files)
+        self.assertTrue(files.isdisjoint({"ao_jack.c","ao_oss.c","stream_cdda.c","stream_dvdnav.c",
+            "vo_caca.c","vo_direct3d.c","vo_vaapi.c","vo_vdpau.c","vo_x11.c","vo_xv.c","x11_common.c"}))
+        for row in commands:
+            self.assertNotIn("--wrap", row.get("command", ""))
+        options = (build/"ffmpeg/config.h").read_text()
+        for key in ["GPL", "NONFREE"]:
+            self.assertIn("#define CONFIG_"+key+" 0", options)
+
+    def test_external_expressions(self):
+        names = {path.name: path.read_text() for path in (ROOT / "opensvpflow").iterdir()}
+        shader = names["synthesis.glsl"]
+        dispatch = names["dispatch.rs"]
+        gpu = (STOCK / REL / "gpu.rs").read_text().splitlines()
+        source = (STOCK / REL / "reference.rs").read_text().splitlines()
+        pair = "".join(gpu[2777].split()[1:])
+        self.assertNotIn(pair, "".join(shader.split()))
+        self.assertNotIn(source[582].strip().split("(")[0], dispatch)
+        self.assertNotIn(source[1181].split("=")[1].strip(), dispatch)
+
+    def test_patch_instructions_pinned(self):
+        lock = json.loads((ROOT / "dependencies.lock").read_text())
+        scripts = lock["patchTools"]
+        for path in (ROOT / "opensvpflow").iterdir():
+            self.assertEqual(digest(path), scripts[str(path.relative_to(ROOT))])
+        for file in ("scripts/transform.sh", "scripts/verify-engine.py", "scripts/link-player.sh"):
+            self.assertEqual(digest(ROOT / file), scripts[file])
+
+    def test_altered_instructions_rejected_before_patch(self):
+        project = self.dest.parent / "candidate"
+        project.mkdir()
+        shutil.copyfile(ROOT / "patches.py", project / "patches.py")
+        for name in ("scripts", "opensvpflow", "patches"):
+            shutil.copytree(ROOT / name, project / name)
+        shutil.copyfile(ROOT / "dependencies.lock", project / "dependencies.lock")
+        with (project / "opensvpflow/dispatch.rs").open("a") as out:
+            out.write(" ")
+        result = subprocess.run(["bash", project / "scripts/transform.sh", STOCK, self.dest],
+                                capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse((self.dest / "engine").exists())
+
+    def test_patch_applied_once(self):
+        before = inventory(STOCK)
+        result = self.run_transform(STOCK, self.dest)
+        self.assertEqual(result.returncode,0,result.stderr.decode())
+        self.assertEqual(before, inventory(STOCK))
+        after = inventory(self.dest/"engine")
+        updated = {key for key in before.keys() | after.keys() if before.get(key) != after.get(key)}
+        self.assertEqual(updated,{REL / name for name in ["lib.rs","reference.rs","gles.rs"]})
+        self.assertNotEqual(self.run_transform(self.dest/"engine",self.dest.parent/"again").returncode,0)
+        self.assertNotEqual(self.run_transform(STOCK,self.dest).returncode,0)
+        hashes = json.loads((ROOT/"dependencies.lock").read_text())["generated"]
+        for name,value in hashes.items():
+            path = self.dest/"flow_shader.h" if name=="flow_shader.h" else self.dest/"engine"/REL/name
+            self.assertEqual(digest(path),value,name)
+
+    def test_binary_privacy(self):
+        for name in ["libopen_svpflow.so","libsvpflow1_vs.so","libsvpflow2_vs.so","libmpv.so"]:
+            data = (OUT / "dist" / name).read_bytes()
+            self.assertFalse(any(token in data for token in [b"/Users/", str(OUT).encode(), b"/private/var/folders/"]), name)
+
+    def test_release_shader(self):
+        lock = json.loads((ROOT / "dependencies.lock").read_text())
+        header = OUT / "render/flow_shader.h"
+        if not header.exists():
+            subprocess.run([sys.executable, "-B", ROOT / "opensvpflow/render.py", OUT], check=True)
+        self.assertEqual(digest(header), lock["release"]["render/flow_shader.h"])
+        self.assertNotEqual(digest(header), lock["generated"]["flow_shader.h"])
+
+    def test_changed_release_shader_stops_link(self):
+        project = self.dest.parent / "project"
+        project.mkdir()
+        shutil.copyfile(ROOT / "patches.py", project / "patches.py")
+        for folder in ("scripts", "opensvpflow", "patches"):
+            shutil.copytree(ROOT / folder, project / folder)
+        shutil.copyfile(ROOT / "dependencies.lock", project / "dependencies.lock")
+        generator = project / "opensvpflow/render.py"
+        with generator.open("a") as source:
+            source.write('\nwith (dest / "flow_shader.h").open("a") as f: f.write(" ")\n')
+        output = self.dest
+        (output / "src").mkdir(parents=True)
+        (output / "src/osvp").symlink_to(STOCK, target_is_directory=True)
+        compiler = output / "tools/bin/armv7a-linux-androideabi34-clang++"
+        compiler.parent.mkdir(parents=True)
+        compiler.write_text('#!/bin/sh\ntouch "$0.called"\nexit 1\n')
+        compiler.chmod(0o755)
+        result = subprocess.run(["bash", project / "scripts/link-player.sh", output, output / "dex"],
+                                capture_output=True, cwd=project)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(Path(str(compiler) + ".called").exists(), "unexpected compiler invocation")
+        self.assertIn(b"flow_shader.h", result.stderr)
+
+    def test_source_and_notices(self):
+        lock = json.loads((ROOT / "dependencies.lock").read_text())
+        for name in lock["sources"]:
+            self.assertTrue(any((OUT/"notices"/name).rglob("*")),name)
+        self.assertTrue((OUT/"notices/osvp/CHANGES").is_file())
+        self.assertTrue((OUT/"relink/src/osvp.tar.gz").is_file())
+        self.assertEqual(digest(OUT/"relink/src/ffmpeg.tar.gz"),lock["archives"]["ffmpeg"]["sha256"])
+
+    def test_only_svpflow2_differs(self):
+        names = {"libmpv.so", "libopen_svpflow.so", "libsvpflow1_vs.so", "libsvpflow2_vs.so"}
+        equal = {name for name in names if digest(OUT/"stock"/name) == digest(OUT/"dist"/name)}
+        self.assertEqual(equal,names-{"libsvpflow2_vs.so"})
+        for name in names:
+            self.assertEqual((OUT/"dist"/name).read_bytes()[:4],b"\x7fELF")
+
+
+if __name__ == "__main__":
+    unittest.main()

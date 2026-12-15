@@ -1,0 +1,20 @@
+set -eu
+cd "$(dirname "$0")/.."
+temp=$(mktemp -d)
+trap 'rm -rf "$temp"' EXIT
+(
+    cd mac
+    . ../scripts/mac-env.sh
+    go test -race -count=1 ./...
+)
+clang -fobjc-arc -framework AppKit -framework UniformTypeIdentifiers mac/tests/FinderActionTests.m -o "$temp/finder-tests"
+touch "$temp/File with spaces.mkv"
+"$temp/finder-tests" "$temp/File with spaces.mkv"
+python3 -B mac/tests/test_bundle.py "${1:-$OUT}"
+clang -fobjc-arc -framework Foundation mac/tests/ResourceTests.m -o "$temp/resources"
+app="${1:-$OUT}/Flow TV.app"
+"$temp/resources" "$app" "$app/Contents/PlugIns/Play.appex"
+clang -fobjc-arc -framework AppKit mac/tests/AppIconTests.m -o "$temp/icon-tests"
+"$temp/icon-tests" "$app"
+clang -fobjc-arc -framework AppKit -framework UniformTypeIdentifiers mac/tests/FinderTypesTests.m -o "$temp/finder-types"
+"$temp/finder-types" "$app/Contents/PlugIns/Play.appex/Contents/Info.plist" "$temp"

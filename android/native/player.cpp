@@ -1,0 +1,277 @@
+#include "display.h"
+#include "movie.h"
+#include "flow.h"
+#include <chrono>
+#include <optional>
+
+extern "C" int av_jni_set_java_vm(void*,void*);
+#define API(name) Java_local_flowtv_player_Player_##name
+
+struct Commands {
+    std::mutex guard;
+    std::condition_variable changed;
+    std::atomic<int> ticket{0};
+    std::atomic<int> callback{0};
+    std::atomic<int> frames{0};
+    std::atomic<int64_t> position{0},duration{0},seek{-1};
+    std::atomic<int> pause{-1};
+    std::atomic<bool> buffering{true};
+    std::atomic<bool> started{false};
+    void select(int key){
+        std::lock_guard lock(guard);
+        outputGate.select(key);
+        ticket=key;
+        callback=key;
+        frames=0;
+        seek=-1;
+        pause=-1;
+        position=0;
+        duration=0;
+        buffering=true;
+        started=false;
+        changed.notify_all();
+    }
+    void detach(int key){
+        std::lock_guard lock(guard);
+        if(ticket!=key)return;
+        ticket=0;
+        callback=0;
+        outputGate.detach(key);
+        changed.notify_all();
+    }
+    void available(int key){
+        std::lock_guard lock(guard);
+        if(callback==key){++frames;changed.notify_one();}
+    }
+    void wait(int key,Ns delay){
+        std::unique_lock lock(guard);
+        changed.wait_for(lock,std::chrono::nanoseconds(delay),[&]{
+            return ticket!=key||pause!=-1||seek!=-1||frames>0;
+        });
+    }
+};
+static Commands commands;
+static std::mutex playbackOwner;
+
+extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm,void*){
+    return av_jni_set_java_vm(vm,nullptr)==0?JNI_VERSION_1_6:JNI_ERR;
+}
+extern "C" JNIEXPORT void JNICALL API(select)(JNIEnv*,jclass,jint key){commands.select(key);}
+extern "C" JNIEXPORT void JNICALL API(detach)(JNIEnv*,jclass,jint key){commands.detach(key);}
+extern "C" JNIEXPORT void JNICALL API(available)(JNIEnv*,jclass,jint id){commands.available(id);}
+extern "C" JNIEXPORT jlong JNICALL API(position)(JNIEnv*,jclass){return commands.position.load();}
+extern "C" JNIEXPORT jlong JNICALL API(duration)(JNIEnv*,jclass){return commands.duration.load();}
+extern "C" JNIEXPORT jboolean JNICALL API(started)(JNIEnv*,jclass,jint key){
+    std::lock_guard lock(commands.guard);
+    return commands.ticket==key&&commands.started;
+}
+extern "C" JNIEXPORT jboolean JNICALL API(buffering)(JNIEnv*,jclass){return commands.buffering.load();}
+extern "C" JNIEXPORT void JNICALL API(pause)(JNIEnv*,jclass,jboolean value){
+    commands.pause=value?1:0;
+    commands.changed.notify_one();
+}
+extern "C" JNIEXPORT void JNICALL API(seek)(JNIEnv*,jclass,jlong target){
+    commands.seek=target;
+    commands.changed.notify_one();
+}
+
+class PlaybackSession {
+    JNIEnv* env;
+    jclass activity;
+    int key;
+    Rate hz;
+    Timeline timeline;
+    Display view;
+    Movie movie;
+    std::unique_ptr<Engine> worker;
+    std::unique_ptr<Sequence<Engine>> sequence;
+    Size size{};
+    Rate fps{};
+    OutputClock clock;
+    Ns ending=0;
+    Ns lastActivity=0;
+    bool doubled=false;
+    bool received=false;
+    bool drained=false;
+    bool active=true;
+    bool preview=false;
+    uint64_t batch=0;
+    int64_t retainedPts=0;
+
+    bool selected() const{return commands.ticket==key;}
+    void startGraph(){
+        worker=std::make_unique<Engine>(fps);
+        sequence=std::make_unique<Sequence<Engine>>(fps,*worker);
+    }
+    void configure(){
+        fps=rate(movie.fps);
+        if(!fps.n)fps=rate(movie.estimated);
+        size=fit(int(movie.width),int(movie.height),view.screen.w,view.screen.h);
+        if(!fps.n||size.w<64||size.h<64)throw std::domain_error("format");
+        doubled=target(fps,hz).n!=0;
+        if(doubled){
+            timeline.cadence(stamp(1,fps));
+            startGraph();
+        }else movie.audioDelay(0);
+    }
+    void resetGraph(){
+        sequence.reset();
+        worker.reset();
+        view.reset();
+        if(doubled)startGraph();
+    }
+    void seekTo(int64_t target){
+        if(!active)return;
+        auto requested=timeline.seekTo(target);
+        batch=timeline.generation();
+        movie.pause(true);
+        resetGraph();
+        clock=OutputClock{};
+        received=false;
+        view.discardPending();
+        view.rebind(activity,commands);
+        {
+            std::lock_guard lock(commands.guard);
+            if(!selected())return;
+            commands.position=requested;
+            commands.buffering=true;
+        }
+        preview=timeline.paused();
+        movie.seek(requested);
+        if(!timeline.paused())movie.pause(false);
+        lastActivity=now();
+    }
+    void setPaused(bool value){
+        if(value==timeline.paused())return;
+        timeline.setPaused(value);
+        if(active&&(value||!timeline.hasRequest()))movie.pause(value);
+        if(!value)preview=false;
+    }
+    void controls(){
+        int pause;
+        int64_t seek;
+        {
+            std::lock_guard lock(commands.guard);
+            if(!selected())return;
+            pause=commands.pause.exchange(-1);
+            seek=commands.seek.exchange(-1);
+        }
+        if(pause>=0)setPaused(pause==1);
+        if(seek>=0)timeline.request(seek);
+        if(auto target=timeline.takeRequest(movie.loaded))seekTo(*target);
+        Ns resume=clock.transition(timeline.paused(),active&&movie.buffering,now());
+        if(resume){
+            if(sequence)sequence->resume(resume);
+            lastActivity=now();
+        }
+    }
+    void present(){
+        if(sequence&&!clock.stopped()&&!timeline.waiting()&&!timeline.hasRequest()&&selected()&&commands.seek<0)
+            if(sequence->show(view,now()))timeline.presented(sequence->visible());
+    }
+    void consume(){
+        if(commands.frames<=0||timeline.waiting())return;
+        if(!fps.n){
+            if(!movie.loaded||(!movie.fps&&!movie.estimated)||movie.width<=0||movie.height<=0)return;
+            configure();
+        }
+        if(sequence&&!view.available())return;
+        {
+            std::lock_guard lock(commands.guard);
+            if(!selected()||commands.frames<=0)return;
+            --commands.frames;
+        }
+        Ns arrival=now();
+        Ns pts=view.acquire();
+        if(!timeline.accept(batch,pts/1000))return;
+        received=true;
+        lastActivity=arrival;
+        if(!selected()||commands.seek>=0||timeline.hasRequest())return;
+        if(!doubled){
+            view.direct(size);
+            preview=false;
+        }
+        if(doubled){
+            auto image=view.retain(size);
+            if(image)image->pts=retainedPts;
+            retainedPts=pts/1000;
+            if(preview){
+                sequence->preview(view,view.previewFrame());
+                timeline.presented(retainedPts);
+                preview=false;
+            }
+            if(image)sequence->add(image,arrival);
+        }
+    }
+    bool finish(){
+        if(active||timeline.paused()||now()<ending||commands.frames>0)return false;
+        if(!received)throw std::runtime_error("empty");
+        if(!sequence)return true;
+        if(!drained){
+            auto last=view.finishRead();
+            if(last)last->pts=retainedPts;
+            sequence->finish(last,now());
+            drained=true;
+        }
+        return !sequence->backlog();
+    }
+    void events(){
+        if(active&&!movie.alive(timeline)){
+            active=false;
+            ending=now()+3*view.interval;
+        }
+        std::lock_guard lock(commands.guard);
+        if(!selected())return;
+        if(view.hasPresented())commands.started=true;
+        commands.position=timeline.position();
+        commands.duration=timeline.limit();
+        commands.buffering=!received||movie.buffering||timeline.waiting();
+    }
+public:
+    PlaybackSession(JNIEnv* jni,jclass owner,int ticket,Rate refresh,const VerifiedSource& source):
+        env(jni),activity(owner),key(ticket),hz(refresh),timeline(source.start,source.end),view(env){}
+    ~PlaybackSession(){outputGate.detach(key);}
+    void open(jobject surface,int fd,int64_t resume,const VerifiedSource& source,bool paused){
+        if(!hz.n)throw std::domain_error("refresh");
+        source.verify([this]{return selected();});
+        if(!selected())return;
+        timeline.replace(std::max(source.start,resume));
+        batch=timeline.generation();
+        view.init(surface,activity,key,hz);
+        view.setupWarp();
+        movie.open(view.surface,fd,timeline.position(),source,paused);
+        if(paused){
+            timeline.setPaused(true);
+            preview=true;
+        }
+        lastActivity=now();
+        while(selected()){
+            events();
+            controls();
+            playbackTurn([&]{
+                return commands.frames>0&&!timeline.waiting()&&(!sequence||view.available());
+            },[&]{consume();},[&]{present();});
+            if(finish())break;
+            if(!timeline.paused()&&!movie.buffering&&now()-lastActivity>15000000000LL)
+                throw std::runtime_error("stalled");
+            Ns delay=sequence&&!clock.stopped()?std::clamp<Ns>(sequence->next()-now(),500000,6000000):6000000;
+            if(commands.frames>0&&(!fps.n||timeline.waiting()||(sequence&&!view.available())))
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            else commands.wait(key,delay);
+        }
+        timeline.close();
+    }
+};
+
+extern "C" JNIEXPORT jint JNICALL API(play)(JNIEnv* env,jclass activity,jint key,jobject surface,
+        jint fd,jfloat hz,jlong start,jobject remote,jboolean paused){
+    std::lock_guard lock(playbackOwner);
+    if(key!=commands.ticket)return 0;
+    try{
+        VerifiedSource source(env,remote);
+        PlaybackSession session(env,activity,key,rate(hz),source);
+        session.open(surface,fd,start,source,paused);
+        return 0;
+    } catch(const std::domain_error&){return 2;}
+      catch(...){return 1;}
+}

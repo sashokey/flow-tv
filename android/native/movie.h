@@ -1,0 +1,117 @@
+#pragma once
+#include "source.h"
+#include "playback.h"
+#include <mpv/client.h>
+#include <cmath>
+
+class Movie {
+    mpv_handle* mp=mpv_create();
+
+    void option(const char* key,const std::string& value){
+        if(mpv_set_option_string(mp,key,value.c_str())<0)throw std::runtime_error("mpv_option");
+    }
+    void networkOptions(const VerifiedSource& source){
+        option("demuxer-readahead-secs","4");
+        option("cache-secs","5");
+        option("cache-pause-initial","yes");
+        option("cache-pause-wait","2");
+        option("tls-verify","yes");
+        option("tls-ca-file",source.ca);
+        option("network-timeout","6");
+        option("http-header-fields",source.headers());
+        option("stream-lavf-o","seekable=1,request_size=4194304,initial_request_size=262144,multiple_requests=1,max_redirects=0");
+    }
+    static std::string seconds(int64_t us){return std::to_string(us/1000000.0);}
+    static void setNumber(mpv_event_property& item,double& dest){
+        if(item.format==MPV_FORMAT_DOUBLE&&item.data)dest=*static_cast<double*>(item.data);
+    }
+    void property(mpv_event& event,Timeline& time){
+        auto& item=*static_cast<mpv_event_property*>(event.data);
+        switch(event.reply_userdata){
+            case 1:setNumber(item,position);time.update(std::llround(position*1e6));break;
+            case 2:setNumber(item,duration);time.duration(std::llround(duration*1e6));break;
+            case 3:setNumber(item,fps);break;
+            case 4:setNumber(item,estimated);break;
+            case 5:setNumber(item,width);break;
+            case 6:setNumber(item,height);break;
+            case 7:if(item.format==MPV_FORMAT_FLAG&&item.data)buffering=*static_cast<int*>(item.data);break;
+        }
+    }
+public:
+    double position=0,duration=0,fps=0,estimated=0,width=0,height=0;
+    bool buffering=false,loaded=false;
+    ~Movie(){if(mp)mpv_terminate_destroy(mp);}
+    void open(jobject surface,int fd,int64_t from,const VerifiedSource& source,bool paused){
+        if(!mp)throw std::runtime_error("mpv_create");
+        option("config","no");
+        option("terminal","no");
+        option("msg-level","all=no");
+        option("vo","mediacodec_embed");
+        option("hwdec","mediacodec");
+        option("hwdec-codecs","all");
+        option("wid",std::to_string(reinterpret_cast<intptr_t>(surface)));
+        option("ao","audiotrack,aaudio");
+        option("audio-channels","stereo");
+        option("sid","no");
+        option("osd-level","0");
+        option("interpolation","no");
+        option("cache",source.remote()?"yes":"no");
+        option("demuxer-max-bytes","16MiB");
+        option("vd-lavc-o","delay_flush=1");
+        option("framedrop","no");
+        option("hr-seek","yes");
+        option("hr-seek-framedrop","no");
+        option("loop-playlist","no");
+        option("loop-file","no");
+        option("autoload-files","no");
+        option("access-references","no");
+        option("ordered-chapters","no");
+        option("cache-on-disk","no");
+        option("resume-playback","no");
+        option("audio-delay","0.480");
+        option("pause",paused?"yes":"no");
+        if(from>0)option("start",seconds(from));
+        if(source.end>0)option("end",seconds(source.end));
+        if(source.remote())networkOptions(source);
+        if(mpv_initialize(mp)<0)throw std::runtime_error("mpv_init");
+        uint64_t id=1;
+        for(auto name:{"time-pos","duration","container-fps","estimated-vf-fps","width","height"}){
+            if(mpv_observe_property(mp,id++,name,MPV_FORMAT_DOUBLE)<0)throw std::runtime_error("property");
+        }
+        if(mpv_observe_property(mp,7,"paused-for-cache",MPV_FORMAT_FLAG)<0)throw std::runtime_error("property");
+        auto path=source.remote()?source.url:"fd://"+std::to_string(fd);
+        const char* cmd[]={"loadfile",path.c_str(),"replace",nullptr};
+        if(mpv_command(mp,cmd)<0)throw std::runtime_error("mpv_load");
+    }
+    void audioDelay(double value){
+        if(mpv_set_property(mp,"audio-delay",MPV_FORMAT_DOUBLE,&value)<0)throw std::runtime_error("delay");
+    }
+    void pause(bool paused){
+        int flag=paused;
+        if(mpv_set_property(mp,"pause",MPV_FORMAT_FLAG,&flag)<0)throw std::runtime_error("pause");
+    }
+    void seek(int64_t target){
+        auto value=seconds(target);
+        const char* cmd[]={"seek",value.c_str(),"absolute+exact",nullptr};
+        if(mpv_command(mp,cmd)<0)throw std::runtime_error("seek");
+    }
+    bool alive(Timeline& timeline){
+        for(;;){
+            auto event=mpv_wait_event(mp,0);
+            switch(event->event_id){
+                case MPV_EVENT_NONE:return true;
+                case MPV_EVENT_PROPERTY_CHANGE:property(*event,timeline);break;
+                case MPV_EVENT_FILE_LOADED:loaded=true;break;
+                case MPV_EVENT_SEEK:timeline.seeking();break;
+                case MPV_EVENT_PLAYBACK_RESTART:timeline.restart();break;
+                case MPV_EVENT_END_FILE:{
+                    auto* end=static_cast<mpv_event_end_file*>(event->data);
+                    if(!end||end->reason!=MPV_END_FILE_REASON_EOF)throw std::runtime_error("mpv_end");
+                    return false;
+                }
+                case MPV_EVENT_SHUTDOWN:throw std::runtime_error("mpv_shutdown");
+                default:break;
+            }
+        }
+    }
+};

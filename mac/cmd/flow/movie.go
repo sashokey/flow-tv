@@ -1,0 +1,191 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"net/url"
+	"os"
+	"path/filepath"
+	"sync"
+	"syscall"
+	"time"
+
+	"flowtv/mac/internal/offer"
+	"flowtv/mac/internal/platform"
+	"flowtv/mac/internal/remote"
+)
+
+type movies struct {
+	mu      sync.Mutex
+	prepare func(context.Context) error
+	report  func(error)
+	cancel  context.CancelFunc
+	launch  func(context.Context, *os.File, os.FileInfo) error
+}
+
+var invalidFile = errors.New("source_invalid")
+
+func (m *movies) stop() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.cancel != nil {
+		m.cancel()
+		m.cancel = nil
+	}
+}
+func (m *movies) OpenMovie(ctx context.Context, u *url.URL) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if u == nil || u.Scheme != "file" || u.Host != "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || !filepath.IsAbs(u.Path) {
+		return invalidFile
+	}
+	f, e := os.OpenFile(u.Path, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0)
+	if e != nil {
+		return invalidFile
+	}
+	info, e := f.Stat()
+	var fs syscall.Statfs_t
+	if e != nil || !info.Mode().IsRegular() || syscall.Fstatfs(int(f.Fd()), &fs) != nil || fs.Flags&platform.LocalMount == 0 {
+		f.Close()
+		return invalidFile
+	}
+	m.mu.Lock()
+	if m.cancel != nil {
+		m.cancel()
+	}
+	current, cancel := context.WithCancel(ctx)
+	m.cancel = cancel
+	m.mu.Unlock()
+	start := func() error {
+		if m.prepare != nil {
+			if err := m.prepare(current); err != nil {
+				cancel()
+				f.Close()
+				return err
+			}
+		}
+		if err := current.Err(); err != nil {
+			f.Close()
+			return err
+		}
+		if !unchanged(f, info) {
+			cancel()
+			f.Close()
+			return invalidFile
+		}
+		err := m.launch(current, f, info)
+		if err != nil {
+			cancel()
+		}
+		return err
+	}
+	if m.report == nil {
+		return start()
+	}
+	go func() { m.report(start()) }()
+	return nil
+}
+
+func unchanged(f *os.File, initial os.FileInfo) bool {
+	current, e := os.Stat(f.Name())
+	if e != nil || !os.SameFile(initial, current) {
+		return false
+	}
+	a, b := initial.Sys().(*syscall.Stat_t), current.Sys().(*syscall.Stat_t)
+	return a.Size == b.Size && a.Mtimespec == b.Mtimespec && a.Ctimespec == b.Ctimespec
+}
+func (m *movies) publish(ctx context.Context, session *offer.Session, control *remote.Control) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return session.Publish(control.Send)
+}
+func (m *movies) send(ctx context.Context, c *remote.Controller, file *os.File, initial os.FileInfo) error {
+	peer, e := c.Paired()
+	if e != nil {
+		file.Close()
+		return remote.ErrUnpaired
+	}
+	key, e := loadSigningKey(platform.FileStore{Account: "signing"})
+	if e != nil {
+		file.Close()
+		return remote.ErrUnpaired
+	}
+	control, e := c.Connect(ctx, peer)
+	if e != nil {
+		file.Close()
+		return e
+	}
+	defer control.Close()
+	session, e := offer.Start(ctx, file, control, key, initial)
+	if e != nil {
+		return invalidFile
+	}
+	if e = m.publish(ctx, session, control); e != nil {
+		session.Close()
+		return e
+	}
+	select {
+	case <-session.Opened():
+		release := platform.KeepAwake()
+		go func() { <-session.Done(); release() }()
+		return nil
+	case <-session.Done():
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return errLaunch
+	case <-time.After(45 * time.Second):
+		session.Close()
+		return errLaunch
+	}
+}
+
+type temporaryStore interface {
+	remote.Vault
+	Forget() error
+}
+type pendingVault struct {
+	vault      remote.Vault
+	checkpoint temporaryStore
+	data       []byte
+}
+
+func newPendingVault(store remote.Vault, pending temporaryStore) *pendingVault {
+	return &pendingVault{vault: store, checkpoint: pending}
+}
+func (v *pendingVault) Save(data []byte) error {
+	if e := v.checkpoint.Save(data); e != nil {
+		return e
+	}
+	v.close()
+	v.data = append([]byte(nil), data...)
+	return nil
+}
+func (v *pendingVault) Load() ([]byte, error) {
+	if len(v.data) == 0 {
+		b, e := v.checkpoint.Load()
+		if e != nil {
+			return nil, e
+		}
+		v.data = b
+	}
+	return append([]byte(nil), v.data...), nil
+}
+func (v *pendingVault) close() { clear(v.data); v.data = nil }
+func (v *pendingVault) restart() error {
+	v.close()
+	return v.checkpoint.Forget()
+}
+func (v *pendingVault) commit() error {
+	if len(v.data) == 0 {
+		return remote.ErrUnpaired
+	}
+	if e := v.vault.Save(v.data); e != nil {
+		return e
+	}
+	return v.checkpoint.Forget()
+}

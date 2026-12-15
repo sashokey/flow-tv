@@ -1,0 +1,33 @@
+{
+  "app_name": "Flow TV",
+  "remote_failed": "TV merespons, tetapi koneksi kendali jarak jauh gagal. Buka kembali Flow TV untuk mencoba lagi.",
+  "player_unreachable": "TV terhubung, tetapi pemutar belum mengonfirmasi peluncuran. Buka kembali Flow TV untuk mencoba lagi.",
+  "finder_play_on_tv": "Putar di TV",
+  "pair_enter_code": "Masukkan kode yang ditampilkan di TV.",
+  "pair_failed": "Gagal memasangkan. Periksa kode dan coba lagi.",
+  "local_network_usage": "Flow TV menggunakan jaringan lokal untuk menemukan TV dan mengirim video yang dipilih.",
+  "source_invalid": "Pilih satu file video lokal yang tersedia.",
+  "play": "Putar",
+  "pause": "Jeda",
+  "seek_forward": "Maju 10 detik",
+  "seek_back": "Mundur 10 detik",
+  "stop": "Hentikan",
+  "buffering": "Memuat…",
+  "paired_with": "Dipasangkan dengan %1$s",
+  "devices_found": {
+    "other": "Ditemukan %1$d TV"
+  },
+  "discover": "Cari TV",
+  "pair": "Pasangkan",
+  "cancel": "Batal",
+  "retry": "Coba lagi",
+  "ready": "Pilih video di Finder, lalu pilih “Putar di TV”.",
+  "no_tv": "TV tidak ditemukan. Pastikan TV menyala dan terhubung ke jaringan yang sama.",
+  "link_invalid": "Permintaan ini tidak valid atau telah kedaluwarsa.",
+  "playback_failed": "Pemutaran berhenti. Periksa koneksi dan coba lagi.",
+  "unsupported": "Format video ini tidak didukung.",
+  "idle": "Pilih video di Mac untuk memulai pemutaran.",
+  "close": "Tutup",
+  "repair": "Pasangkan ulang",
+  "connecting": "Menghubungkan…"
+}

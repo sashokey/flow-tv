@@ -1,0 +1,420 @@
+#pragma once
+#include "timing.h"
+#include "sequence.h"
+#include "surface.h"
+#include <cstring>
+#include <mutex>
+#include <android/hardware_buffer.h>
+#include <EGL/egl.h>
+#include <EGL/eglext.h>
+#include <GLES3/gl31.h>
+#include "warp.h"
+#include "flow_shader.h"
+#include <GLES2/gl2ext.h>
+#include <android/native_window_jni.h>
+#include <android/surface_texture_jni.h>
+#include <ctime>
+#include <deque>
+#include <vector>
+#include <stdexcept>
+#include <string>
+#include <memory>
+inline Ns now(){
+    timespec t;
+    clock_gettime(CLOCK_MONOTONIC,&t);
+    return t.tv_sec*1000000000LL+t.tv_nsec;
+}
+inline void check(bool ok,const char* why){if(!ok)throw std::runtime_error(why);}
+struct OutputWindow {
+    EGLDisplay display;
+    ANativeWindow* window;
+    EGLSurface surface=EGL_NO_SURFACE;
+    OutputWindow(EGLDisplay d,EGLConfig config,JNIEnv* env,jobject output):display(d),
+        window(ANativeWindow_fromSurface(env,output)){
+        check(window,"window");
+        surface=eglCreateWindowSurface(d,config,window,nullptr);
+        if(!surface){
+            ANativeWindow_release(window);
+            throw std::runtime_error("surface");
+        }
+    }
+    ~OutputWindow(){
+        eglDestroySurface(display,surface);
+        ANativeWindow_release(window);
+    }
+};
+inline SurfaceGate<OutputWindow> outputGate;
+
+class Display {
+    EGLDisplay d=EGL_NO_DISPLAY;
+    EGLSurface offscreen=EGL_NO_SURFACE;
+    int owner=0;
+    bool presented=false;
+    EGLContext ctx=EGL_NO_CONTEXT;
+
+    ASurfaceTexture* source=nullptr;
+    jobject javaTexture=nullptr;
+    JNIEnv* env;
+    GLuint oes=0,basic=0,fbo=0,packed=0,warpProgram=0;
+    GLuint adjacent=0,maskTexture=0;
+    GLuint storeColor=0,showColor=0,reduce=0;
+    struct Slot { GLuint id=0; std::weak_ptr<Pixels> owner; };
+    Slot resident[18];
+    Slot* previousSlot=nullptr;
+    Size canvas{};
+    GLfloat transform[16]={};
+    Size buffers{};
+    struct Shared {
+        AHardwareBuffer* buffer=nullptr;
+        EGLImageKHR image=nullptr;
+        GLuint tex=0;
+        GLsync fence=nullptr;
+        int stride=0;
+        void create(EGLDisplay d,int w,int h){
+            AHardwareBuffer_Desc desc{};
+            desc.width=w;desc.height=h;desc.layers=1;
+            desc.format=AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM;
+            desc.usage=AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN|AHARDWAREBUFFER_USAGE_GPU_COLOR_OUTPUT;
+            check(!AHardwareBuffer_allocate(&desc,&buffer),"display");
+            AHardwareBuffer_describe(buffer,&desc);stride=desc.stride;
+            auto client=(PFNEGLGETNATIVECLIENTBUFFERANDROIDPROC)eglGetProcAddress("eglGetNativeClientBufferANDROID");
+            auto createImage=(PFNEGLCREATEIMAGEKHRPROC)eglGetProcAddress("eglCreateImageKHR");
+            auto attach=(PFNGLEGLIMAGETARGETTEXTURE2DOESPROC)eglGetProcAddress("glEGLImageTargetTexture2DOES");
+            check(client&&createImage&&attach,"display");
+            image=createImage(d,EGL_NO_CONTEXT,EGL_NATIVE_BUFFER_ANDROID,client(buffer),nullptr);
+            check(image,"display");
+            glGenTextures(1,&tex);
+            glBindTexture(GL_TEXTURE_2D,tex);
+            attach(GL_TEXTURE_2D,image);
+        }
+        void close(EGLDisplay d){
+            if(fence)glDeleteSync(fence);
+            if(image)((PFNEGLDESTROYIMAGEKHRPROC)eglGetProcAddress("eglDestroyImageKHR"))(d,image);
+            if(buffer)AHardwareBuffer_release(buffer);
+        }
+        Image copy(Size size){
+            GLenum done=glClientWaitSync(fence,GL_SYNC_FLUSH_COMMANDS_BIT,250000000);
+            check(done==GL_ALREADY_SIGNALED||done==GL_CONDITION_SATISFIED,"display");
+            glDeleteSync(fence);fence=nullptr;
+            auto im=std::make_shared<Pixels>(size);
+            void* data=nullptr;
+            check(!AHardwareBuffer_lock(buffer,AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN,-1,nullptr,&data),"display");
+            for(int y=0;y<size.h*3/2;y++)memcpy(im->data.data()+y*size.w,(uint8_t*)data+y*stride*4,size.w);
+            AHardwareBuffer_unlock(buffer,nullptr);
+            return im;
+        }
+    } transfer[2];
+    int turn=0;
+    GLuint shader(GLenum type,const char* code){
+        GLuint id=glCreateShader(type);
+        glShaderSource(id,1,&code,nullptr);
+        glCompileShader(id);
+        GLint ok;
+        glGetShaderiv(id,GL_COMPILE_STATUS,&ok);
+        check(ok,"display");
+        return id;
+    }
+    GLuint program(const char* body){
+        std::string vertex=R"(#version 300 es
+out vec2 uv;
+void main(){
+    vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);
+    uv=p;
+    gl_Position=vec4(p*2.-1.,0.,1.);
+})";
+        if(strncmp(body,"#version 310",12)==0)vertex.replace(9,3,"310");
+        GLuint vert=shader(GL_VERTEX_SHADER,vertex.c_str());
+        GLuint frag=shader(GL_FRAGMENT_SHADER,body);
+        GLuint id=glCreateProgram();
+        glAttachShader(id,vert);glAttachShader(id,frag);glLinkProgram(id);
+        GLint ok;glGetProgramiv(id,GL_LINK_STATUS,&ok);
+        check(ok,"display");
+        glDeleteShader(vert);glDeleteShader(frag);
+        return id;
+    }
+    void textureParams(GLenum type){
+        glTexParameteri(type,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
+        glTexParameteri(type,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+        glTexParameteri(type,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
+        glTexParameteri(type,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+    }
+    void compile(){
+        basic=program(R"(#version 300 es
+#extension GL_OES_EGL_image_external_essl3 : require
+precision highp float;
+uniform samplerExternalOES movie;
+uniform mat4 tr;
+in vec2 uv;
+out vec4 color;
+void main(){color=texture(movie,(tr*vec4(uv,0.,1.)).xy);})");
+    }
+    void external(GLuint id){
+        glUseProgram(id);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_EXTERNAL_OES,oes);
+        glUniformMatrix4fv(glGetUniformLocation(id,"tr"),1,GL_FALSE,transform);
+    }
+    template<class Draw> void present(Draw draw){
+        bool shown=outputGate.draw(owner,[&](OutputWindow& output){
+            auto s=output.surface;
+            check(eglMakeCurrent(d,s,s,ctx),"attach");
+            try{
+                draw();
+                check(eglSwapBuffers(d,s),"swap");
+                presented=true;
+            }catch(...){
+                eglMakeCurrent(d,offscreen,offscreen,ctx);
+                throw;
+            }
+            check(eglMakeCurrent(d,offscreen,offscreen,ctx),"detach");
+        });
+        check(shown,"detached");
+    }
+
+    void viewport(Size video){
+        glBindFramebuffer(GL_FRAMEBUFFER,0);
+        glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT);
+        double k=std::min({1.,double(screen.w)/video.w,double(screen.h)/video.h});
+        int w=std::lround(video.w*k),h=std::lround(video.h*k);
+        glViewport((screen.w-w)/2,(screen.h-h)/2,w,h);
+    }
+public:
+    bool hasPresented()const{return presented;}
+    Size screen{};
+    Ns interval=0;
+    jobject surface=nullptr;
+    explicit Display(JNIEnv* e):env(e){}
+    void init(jobject output,jclass activity,int key,Rate hz){
+        interval=stamp(1,hz);
+        owner=key;
+        d=eglGetDisplay(EGL_DEFAULT_DISPLAY);
+        check(eglInitialize(d,nullptr,nullptr),"display");
+        EGLint attrs[]={EGL_SURFACE_TYPE,EGL_WINDOW_BIT|EGL_PBUFFER_BIT,EGL_RENDERABLE_TYPE,EGL_OPENGL_ES3_BIT_KHR,EGL_RED_SIZE,8,EGL_GREEN_SIZE,8,EGL_BLUE_SIZE,8,EGL_NONE};
+        EGLConfig config;EGLint count;
+        check(eglChooseConfig(d,attrs,&config,1,&count)&&count,"display");
+        EGLint params[]={EGL_CONTEXT_CLIENT_VERSION,3,EGL_NONE};
+        ctx=eglCreateContext(d,config,EGL_NO_CONTEXT,params);
+        EGLint pixels[]={EGL_WIDTH,1,EGL_HEIGHT,1,EGL_NONE};
+        offscreen=eglCreatePbufferSurface(d,config,pixels);
+        check(offscreen&&ctx&&eglMakeCurrent(d,offscreen,offscreen,ctx),"display");
+        check(outputGate.attach(key,d,config,env,output),"canceled");
+        check(outputGate.draw(key,[&](OutputWindow& active){
+            eglQuerySurface(d,active.surface,EGL_WIDTH,&screen.w);
+            eglQuerySurface(d,active.surface,EGL_HEIGHT,&screen.h);
+        })&&screen.w>0&&screen.h>0,"screen");
+        compile();
+        glDisable(GL_DITHER);
+        glGenTextures(1,&oes);
+        glBindTexture(GL_TEXTURE_EXTERNAL_OES,oes);textureParams(GL_TEXTURE_EXTERNAL_OES);
+        auto method=env->GetStaticMethodID(activity,"texture","(II)Landroid/graphics/SurfaceTexture;");
+        javaTexture=env->CallStaticObjectMethod(activity,method,int(oes),key);
+        source=ASurfaceTexture_fromSurfaceTexture(env,javaTexture);
+        jclass cls=env->FindClass("android/view/Surface");
+        auto constructor=env->GetMethodID(cls,"<init>","(Landroid/graphics/SurfaceTexture;)V");
+        surface=env->NewGlobalRef(env->NewObject(cls,constructor,javaTexture));
+
+        glGenTextures(1,&packed);glGenFramebuffers(1,&fbo);
+        glPixelStorei(GL_UNPACK_ALIGNMENT,1);
+    }
+
+    Ns acquire(){
+        check(ASurfaceTexture_updateTexImage(source)==0,"texture");
+        ASurfaceTexture_getTransformMatrix(source,transform);
+        return ASurfaceTexture_getTimestamp(source);
+    }
+
+    void discardPending(){
+        check(ASurfaceTexture_updateTexImage(source)==0,"discard");
+    }
+
+    template<class Commands> void rebind(jclass activity,Commands& commands){
+        static int token=0;
+        int id=--token;
+        {
+            std::lock_guard lock(commands.guard);
+            check(commands.ticket==owner,"canceled");
+            commands.frames=0;
+            commands.callback=id;
+        }
+        auto method=env->GetStaticMethodID(activity,"listen","(Landroid/graphics/SurfaceTexture;I)V");
+        env->CallStaticVoidMethod(activity,method,javaTexture,id);
+        check(!env->ExceptionCheck(),"listener");
+    }
+    void reset(){
+        previousSlot=nullptr;
+        turn=0;
+        for(auto& shared:transfer){
+            if(shared.fence)glDeleteSync(shared.fence);
+            shared.fence=nullptr;
+        }
+    }
+
+    void direct(Size size){
+        present([&]{
+            viewport(size);
+            external(basic);
+            glDrawArrays(GL_TRIANGLES,0,3);
+        });
+    }
+    bool available()const{
+        for(auto& item:resident)if(&item!=previousSlot&&item.owner.expired())return true;
+        return false;
+    }
+    Image retain(Size size){
+        canvas=size;
+        Slot* slot=nullptr;
+        for(auto& item:resident)if(&item!=previousSlot&&item.owner.expired()){slot=&item;break;}
+        check(slot,"display");
+        glActiveTexture(GL_TEXTURE0);
+        if(!slot->id){
+            glGenTextures(1,&slot->id);
+            glBindTexture(GL_TEXTURE_2D,slot->id);textureParams(GL_TEXTURE_2D);
+            glTexStorage2D(GL_TEXTURE_2D,1,GL_RGBA8,size.w,size.h);
+        }
+        glBindFramebuffer(GL_FRAMEBUFFER,fbo);
+        glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,slot->id,0);
+        check(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE,"display");
+        glViewport(0,0,size.w,size.h);
+        external(storeColor);
+        glDrawArrays(GL_TRIANGLES,0,3);
+        Size half{(size.w/2)&~7,(size.h/2)&~3};
+        int w=half.w/4,h=half.h*3/2;
+        if(!buffers.w){
+            for(auto& shared:transfer)shared.create(d,w,h);
+            buffers=half;
+        }
+        auto& next=transfer[turn%2];
+        glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,next.tex,0);
+        glViewport(0,0,w,h);
+        glUseProgram(reduce);
+        glBindTexture(GL_TEXTURE_2D,slot->id);
+        glUniform2f(glGetUniformLocation(reduce,"size"),half.w,half.h);
+        glDrawArrays(GL_TRIANGLES,0,3);
+        next.fence=glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE,0);
+        check(next.fence,"fence");
+        glFlush();
+        ++turn;
+        Image image;
+        if(previousSlot){
+            image=transfer[turn%2].copy(half);
+            image->texture=previousSlot->id;
+            previousSlot->owner=image;
+        }
+        previousSlot=slot;
+        check(glGetError()==GL_NO_ERROR,"display");
+        return image;
+    }
+    Image previewFrame() const {
+        check(previousSlot,"preview");
+        auto image=std::make_shared<Pixels>(Size{});
+        image->texture=previousSlot->id;
+        return image;
+    }
+    Image finishRead(){
+        if(!previousSlot)return {};
+        auto image=transfer[(turn-1)%2].copy(buffers);
+        image->texture=previousSlot->id;
+        previousSlot->owner=image;
+        previousSlot=nullptr;
+        return image;
+    }
+    void setupWarp(){
+        storeColor=program(R"(#version 300 es
+#extension GL_OES_EGL_image_external_essl3 : require
+precision highp float;
+uniform samplerExternalOES movie;
+uniform mat4 tr;
+in vec2 uv;
+out vec4 color;
+void main(){
+    vec3 rgb=texture(movie,(tr*vec4(uv.x,1.-uv.y,0.,1.)).xy).rgb;
+    color=vec4(dot(rgb,vec3(.182586,.614231,.062007))+16./255.,
+               dot(rgb,vec3(-.100644,-.338572,.439216))+128./255.,
+               dot(rgb,vec3(.439216,-.398942,-.040274))+128./255.,1.);
+})");
+        reduce=program(R"(#version 300 es
+precision highp float;
+uniform sampler2D photo;
+uniform vec2 size;
+out vec4 color;
+void main(){
+    vec2 p=gl_FragCoord.xy;
+    float x=(p.x-.5)*4.,y=p.y,stepX=1./size.x;
+    vec3 channel=vec3(1.,0.,0.);
+    if(y>size.y){
+        y-=size.y;
+        channel=vec3(0.,1.,0.);
+        if(y>size.y*.25){y-=size.y*.25;channel=vec3(0.,0.,1.);}
+        y=(y-.5)*4.+1.;
+        if(x>=size.x*.5){x-=size.x*.5;y+=2.;}
+        stepX*=2.;
+    }
+    vec2 a=vec2((x+.5)*stepX,y/size.y),dx=vec2(stepX,0.);
+    color=vec4(dot(texture(photo,a).rgb,channel),dot(texture(photo,a+dx).rgb,channel),
+               dot(texture(photo,a+2.*dx).rgb,channel),dot(texture(photo,a+3.*dx).rgb,channel));
+})");
+        showColor=program(R"(#version 300 es
+precision highp float;
+uniform sampler2D photo;
+in vec2 uv;
+out vec4 color;
+void main(){
+    vec3 yuv=texture(photo,vec2(uv.x,1.-uv.y)).rgb-vec3(16.,128.,128.)/255.;
+    float y=yuv.r*1.164384;
+    color=vec4(y+1.792741*yuv.b,y-.213249*yuv.g-.532909*yuv.b,y+2.112402*yuv.g,1.);
+})");
+        glGenTextures(1,&adjacent);
+        glGenTextures(1,&maskTexture);
+        std::string shaderText=synthesis;
+        warpProgram=program(shaderText.c_str());
+    }
+
+    void render(const Image* images,const Warp& w){
+        glUseProgram(warpProgram);
+        glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,images[0]->texture);
+        glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,images[1]->texture);
+        glActiveTexture(GL_TEXTURE2);glBindTexture(GL_TEXTURE_2D,adjacent);
+        textureParams(GL_TEXTURE_2D);
+        glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA16F,w.grid.w,w.grid.h,0,GL_RGBA,GL_FLOAT,w.extended.data());
+        glActiveTexture(GL_TEXTURE3);glBindTexture(GL_TEXTURE_2D,maskTexture);
+        textureParams(GL_TEXTURE_2D);
+        glTexImage2D(GL_TEXTURE_2D,0,GL_RG8,w.grid.w,w.grid.h,0,GL_RG,GL_UNSIGNED_BYTE,w.coverage.data());
+        glActiveTexture(GL_TEXTURE6);glBindTexture(GL_TEXTURE_2D,packed);
+        textureParams(GL_TEXTURE_2D);
+        glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA16F,w.grid.w,w.grid.h,0,GL_RGBA,GL_FLOAT,w.xy.data());
+        auto location=[&](const char* name){return glGetUniformLocation(warpProgram,name);};
+        glUniform2f(location("size"),canvas.w,canvas.h);
+        float sx=canvas.w/(2.f*buffers.w),sy=canvas.h/(2.f*buffers.h);
+        glUniform2f(location("blockSize"),w.block.w*sx,w.block.h*sy);
+        glUniform2f(location("origin"),w.origin.w*sx,w.origin.h*sy);
+        glUniform1f(location("time"),float(w.phase)/256);
+        present([&]{
+            viewport(canvas);
+            glDrawArrays(GL_TRIANGLES,0,3);
+            check(glGetError()==GL_NO_ERROR,"display");
+        });
+    }
+    void video(const Image& image){
+        present([&]{
+            viewport(canvas);glUseProgram(showColor);
+            glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,image->texture);
+            glDrawArrays(GL_TRIANGLES,0,3);
+        });
+    }
+    ~Display(){
+        outputGate.detach(owner);
+        if(surface){
+            auto release=env->GetMethodID(env->GetObjectClass(surface),"release","()V");
+            env->CallVoidMethod(surface,release);env->DeleteGlobalRef(surface);
+        }
+        if(source)ASurfaceTexture_release(source);
+        if(javaTexture)env->CallVoidMethod(javaTexture,env->GetMethodID(env->GetObjectClass(javaTexture),"release","()V"));
+        if(d){
+            for(auto& shared:transfer)shared.close(d);
+            eglMakeCurrent(d,EGL_NO_SURFACE,EGL_NO_SURFACE,EGL_NO_CONTEXT);
+            if(offscreen)eglDestroySurface(d,offscreen);
+            if(ctx)eglDestroyContext(d,ctx);
+            eglTerminate(d);
+        }
+    }
+};

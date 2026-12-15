@@ -1,0 +1,227 @@
+package local.flowtv.player;
+
+import android.os.Handler;
+import android.os.Looper;
+import android.view.KeyEvent;
+import android.view.Surface;
+import android.view.SurfaceHolder;
+import android.view.SurfaceView;
+import android.view.WindowManager;
+import android.widget.FrameLayout;
+import java.io.IOException;
+import java.security.GeneralSecurityException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+
+final class Playback implements SurfaceHolder.Callback {
+    private final Player player;
+    private final Overlay overlay;
+    private final PlaybackControls controls = new PlaybackControls();
+    private final Lifetime life = new Lifetime();
+    private final ExecutorService media = Executors.newSingleThreadExecutor();
+    private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor();
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final Runnable tick = this::refresh;
+    private final Runnable hide = this::hideControls;
+    private final Runnable seek = this::seekNow;
+    private MovieFile selected;
+    private Surface surface;
+    private long resume;
+    private long requested = -1;
+    private boolean paused;
+    private long lower;
+    private int key;
+
+    Playback(Player owner, FrameLayout root) {
+        player = owner;
+        SurfaceView video = new SurfaceView(player);
+        root.addView(video,new FrameLayout.LayoutParams(-1,-1));
+        video.getHolder().addCallback(this);
+        overlay = new Overlay(root,this::perform);
+    }
+
+    void replace(MovieFile next) {
+        cancel();
+        release();
+        selected = next;
+        paused = false;
+        resume = lower = 0;
+        life.replace();
+        player.show(R.string.buffering);
+        start();
+    }
+
+    private void start() {
+        int id = life.start();
+        if (id == 0) return;
+        key = id;
+        Player.select(id);
+        player.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        Surface output = surface;
+        float refresh = player.getDisplay().getRefreshRate();
+        MovieFile source = selected;
+        long from = resume;
+        boolean frozen = paused;
+        media.execute(() -> decode(source,id,output,refresh,from,frozen));
+        ui.post(tick);
+    }
+
+    private void decode(MovieFile source,int id,Surface output,float hz,long from,boolean frozen) {
+        if (!life.current(id)) return;
+        try {
+            source.open(player,timer,() -> ui.post(() -> {
+                if (source == selected) finish(key,1);
+            }));
+            if (!life.current(id)) return;
+            SourceSpec remote = source.network();
+            ui.post(() -> {
+                if (life.current(id)) lower = remote == null ? 0 : remote.start;
+            });
+            int result = Player.play(id,output,source.descriptor(),hz,from,remote,frozen);
+            ui.post(() -> finish(id,result));
+        } catch (IOException | GeneralSecurityException | RuntimeException error) {
+            ui.post(() -> finish(id,1));
+        }
+    }
+
+    private void finish(int id,int outcome) {
+        if (!life.complete(id)) return;
+        cancel();
+        release();
+        if (outcome == 0) player.finish();
+        else player.show(outcome == 2 ? R.string.unsupported : R.string.playback_failed);
+    }
+
+    private void release() {
+        MovieFile source = selected;
+        selected = null;
+        if (source == null) return;
+        media.execute(() -> {
+            try {
+                source.close();
+            } catch (IOException failure) {
+                ui.post(() -> {
+                    if (selected == null && !player.isFinishing() && !player.isDestroyed())
+                        player.show(R.string.playback_failed);
+                });
+            }
+        });
+    }
+
+    private void cancel() {
+        if (key != 0) {
+            resume = Math.max(lower,Player.position());
+            Player.detach(key);
+            key = 0;
+        }
+        player.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        ui.removeCallbacks(tick);
+        ui.removeCallbacks(hide);
+        ui.removeCallbacks(seek);
+        requested = -1;
+        hideControls();
+    }
+
+    void visible(boolean visible) {
+        life.visible(visible);
+        if (visible) start();
+        else {
+            if (selected != null) paused = true;
+            cancel();
+        }
+    }
+
+    void close() {
+        life.visible(false);
+        cancel();
+        release();
+        media.shutdown();
+        timer.shutdownNow();
+    }
+
+    @Override public void surfaceCreated(SurfaceHolder holder) {
+        surface = holder.getSurface();
+        life.surface(surface.isValid());
+        start();
+    }
+
+    @Override public void surfaceDestroyed(SurfaceHolder holder) {
+        life.surface(false);
+        cancel();
+        surface = null;
+    }
+
+    @Override public void surfaceChanged(SurfaceHolder holder,int format,int width,int height) {}
+
+    private void refresh() {
+        if (!life.running()) return;
+        if (Player.started(key)) {
+            int active = key;
+            selected.started(timer,() -> ui.post(() -> finish(active,1)));
+        }
+        if (Player.buffering()) player.show(R.string.buffering);
+        else player.hideStatus();
+        overlay.update(requested >= 0 ? requested : Player.position(),Player.duration(),paused);
+        ui.postDelayed(tick,250);
+    }
+
+    private void hideControls() {
+        controls.hide();
+        overlay.hide();
+    }
+
+    boolean back() {
+        PlaybackControls.Command command = controls.back(selected != null);
+        if (command == PlaybackControls.Command.SYSTEM) return false;
+        perform(command);
+        return true;
+    }
+
+    boolean onKey(int code,KeyEvent event) {
+        if (selected == null) return false;
+        PlaybackControls.Command command = controls.onKey(code,event.getRepeatCount());
+        if (command == PlaybackControls.Command.SYSTEM) return false;
+        perform(command);
+        return true;
+    }
+
+    private void seekNow() {
+        if (requested >= 0 && life.running()) Player.seek(requested);
+        requested = -1;
+    }
+
+    private void perform(PlaybackControls.Command command) {
+        switch (command) {
+            case FOCUS:
+                overlay.reveal();
+                ui.removeCallbacks(hide);
+                return;
+            case BACKWARD:
+            case FORWARD:
+                requested = controls.seek(requested >= 0 ? requested : Player.position(),
+                        lower,Player.duration(),command);
+                ui.removeCallbacks(seek);
+                ui.postDelayed(seek,140);
+                break;
+            case TOGGLE:
+            case PLAY:
+            case PAUSE:
+                paused = command == PlaybackControls.Command.TOGGLE ? !paused : command == PlaybackControls.Command.PAUSE;
+                Player.pause(paused);
+                break;
+            case STOP:
+                finish(key,0);
+                return;
+            case DISMISS:
+                hideControls();
+                return;
+            default:
+                return;
+        }
+        controls.reveal();
+        overlay.reveal();
+        ui.removeCallbacks(hide);
+        if (!paused) ui.postDelayed(hide,3500);
+    }
+}

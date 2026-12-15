@@ -1,0 +1,258 @@
+package offer
+
+import (
+	"bytes"
+	"context"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/hex"
+	"fmt"
+	"io"
+	"net/http"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"sync"
+	"testing"
+	"time"
+)
+
+func video(t *testing.T) (*os.File, []byte) {
+	t.Helper()
+	data := make([]byte, 700000)
+	rand.Read(data)
+	name := filepath.Join(t.TempDir(), "été — 試験 #1!.mkv")
+	if e := os.WriteFile(name, data, 0600); e != nil {
+		t.Fatal(e)
+	}
+	f, e := os.Open(name)
+	if e != nil {
+		t.Fatal(e)
+	}
+	return f, data
+}
+func fixture(t *testing.T, ctx context.Context, f *os.File) (*Session, *http.Client) {
+	t.Helper()
+	ip := netip.MustParseAddr("127.0.0.1")
+	host, e := listen(ip, ip)
+	if e != nil {
+		t.Fatal(e)
+	}
+	rand.Read(host.receiver[:])
+	session, e := serveFile(ctx, host, f, Window{})
+	if e != nil {
+		t.Fatal(e)
+	}
+	t.Cleanup(func() { session.Close() })
+	roots := x509.NewCertPool()
+	roots.AddCert(host.cert.Leaf)
+	client := &http.Client{Timeout: 2 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots}}}
+	t.Cleanup(client.CloseIdleConnections)
+	return session, client
+}
+
+func checkRange(t *testing.T, c *http.Client, uri, tag string, from, to, status int, want []byte) {
+	t.Helper()
+	request, _ := http.NewRequest("GET", uri, nil)
+	request.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", from, to))
+	request.Header.Set("If-Match", tag)
+	r, e := c.Do(request)
+	if e != nil {
+		t.Error("request failed")
+		return
+	}
+	defer r.Body.Close()
+	got, e := io.ReadAll(r.Body)
+	if e != nil || r.StatusCode != status {
+		t.Errorf("status %d want %d", r.StatusCode, status)
+		return
+	}
+	if status != 206 {
+		return
+	}
+	if r.Header.Get("ETag") != tag || r.Header.Get("Content-Range") != fmt.Sprintf("bytes %d-%d/%d", from, to, len(want)) || !bytes.Equal(got, want[from:to+1]) {
+		t.Error("range mismatch")
+	}
+}
+func TestRangeSession(t *testing.T) {
+	f, data := video(t)
+	session, c := fixture(t, context.Background(), f)
+	digest := sha256.Sum256(data)
+	tag := `"` + hex.EncodeToString(digest[:]) + `"`
+	base := session.base()
+	select {
+	case <-session.Opened():
+		t.Fatal("false launch success")
+	default:
+	}
+	denied, e := c.Get(base + "metadata")
+	if e != nil || denied.StatusCode != 403 {
+		t.Fatal("URI-only access")
+	}
+	denied.Body.Close()
+	denied, e = c.Post(base+"metadata", "application/octet-stream", bytes.NewReader(make([]byte, 32)))
+	if e != nil || denied.StatusCode != 403 {
+		t.Fatal("wrong receiver")
+	}
+	denied.Body.Close()
+	res, e := metadata(c, session)
+	if e != nil {
+		t.Fatal(e)
+	}
+	meta, e := io.ReadAll(res.Body)
+	res.Body.Close()
+	if e != nil || res.StatusCode != 200 || len(meta) != 346 || !bytes.Equal(meta[17:49], digest[:]) {
+		t.Fatal("metadata mismatch")
+	}
+	if path := os.Getenv("FLOW_FIXTURE"); path != "" {
+		if e = os.WriteFile(path+".metadata", meta, 0600); e != nil {
+			t.Fatal(e)
+		}
+	}
+	select {
+	case <-session.Opened():
+		t.Fatal("metadata is not playback")
+	default:
+	}
+	uri := base + hex.EncodeToString(meta[74:106])
+	ack, e := c.Post(uri+"/started", "application/octet-stream", nil)
+	if e != nil || ack.StatusCode != 204 {
+		t.Fatal("no playback acknowledgment")
+	}
+	ack.Body.Close()
+	select {
+	case <-session.Opened():
+	case <-time.After(time.Second):
+		t.Fatal("no playback receipt")
+	}
+	var group sync.WaitGroup
+	for _, positions := range [][2]int{{0, 0}, {699990, 699999}, {110, 400000}, {28, 399999}, {0, 65535}} {
+		group.Add(1)
+		go func() { defer group.Done(); checkRange(t, c, uri, tag, positions[0], positions[1], 206, data) }()
+	}
+	group.Wait()
+	checkRange(t, c, uri, tag, len(data), len(data)+20, 416, nil)
+	checkRange(t, c, uri, `"stale"`, 0, 30, 412, nil)
+	checkRange(t, c, uri+"/wrong", tag, 0, 9, 404, nil)
+	if e = os.Rename(f.Name(), f.Name()+".moved"); e != nil {
+		t.Fatal(e)
+	}
+	if e = os.WriteFile(f.Name(), data, 0600); e != nil {
+		t.Fatal(e)
+	}
+	checkRange(t, c, uri, tag, 0, 256, 412, nil)
+}
+func TestForeignClient(t *testing.T) {
+	f, _ := video(t)
+	ip := netip.MustParseAddr("127.0.0.1")
+	host, e := listen(ip, netip.MustParseAddr("127.0.0.2"))
+	if e != nil {
+		t.Fatal(e)
+	}
+	session, e := serveFile(context.Background(), host, f, Window{})
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer session.Close()
+	roots := x509.NewCertPool()
+	roots.AddCert(host.cert.Leaf)
+	c := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots}}}
+	checkRange(t, c, session.base()+"metadata", "", 0, 10, 403, nil)
+}
+func TestSessionLifetime(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	f, data := video(t)
+	s, c := fixture(t, ctx, f)
+	res, e := metadata(c, s)
+	if e != nil {
+		t.Fatal(e)
+	}
+	meta, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	uri := s.base() + hex.EncodeToString(meta[74:106])
+	tag := `"` + hex.EncodeToString(meta[17:49]) + `"`
+	response, e := c.Post(uri+"/heartbeat", "application/octet-stream", nil)
+	if e != nil || response.StatusCode != 204 {
+		t.Fatal("heartbeat")
+	}
+	response.Body.Close()
+	checkRange(t, c, uri, tag, 540200, 560000, 206, data)
+	cancel()
+	select {
+	case <-s.Done():
+	case <-time.After(2 * time.Second):
+		t.Fatal("did not revoke")
+	}
+	if _, err := f.Stat(); err == nil {
+		t.Fatal("descriptor retained")
+	}
+	if r, err := c.Get(uri); err == nil {
+		r.Body.Close()
+		t.Fatal("listener retained")
+	}
+	s.Close()
+}
+func TestBadWindow(t *testing.T) {
+	f, _ := video(t)
+	defer f.Close()
+	for _, window := range []Window{{Start: 2, End: 1}, {Start: -1, End: 20}, {Offsets: [6]int64{2, 3, 4, 5, 6, 7}}} {
+		if _, e := inspect(context.Background(), f, window); e == nil {
+			t.Fatal("invalid bounds")
+		}
+	}
+}
+func TestChangedDuringConnection(t *testing.T) {
+	f, data := video(t)
+	defer f.Close()
+	initial, err := f.Stat()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data[0] ^= 1
+	if err = os.WriteFile(f.Name(), data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = inspectSelected(context.Background(), f, Window{}, initial); err == nil {
+		t.Fatal("adopted different version during connection")
+	}
+}
+
+func metadata(c *http.Client, s *Session) (*http.Response, error) {
+	mac := hmac.New(sha256.New, s.host.receiver[:])
+	mac.Write(s.host.Session[:])
+	return c.Post(s.base()+"metadata", "application/octet-stream", bytes.NewReader(mac.Sum(nil)))
+}
+
+func TestFailedStartupDoesNotReportPlayback(t *testing.T) {
+	f, _ := video(t)
+	s, c := fixture(t, context.Background(), f)
+	response, e := metadata(c, s)
+	if e != nil {
+		t.Fatal("metadata")
+	}
+	data, _ := io.ReadAll(response.Body)
+	response.Body.Close()
+	if len(data) != 346 {
+		t.Fatal("response size")
+	}
+	endpoint := s.base() + hex.EncodeToString(data[74:106]) + "/stop"
+	result, e := c.Post(endpoint, "application/octet-stream", nil)
+	if e != nil {
+		t.Fatal("failed preflight")
+	}
+	result.Body.Close()
+	select {
+	case <-s.Done():
+	case <-time.After(time.Second):
+		t.Fatal("stale session")
+	}
+	select {
+	case <-s.Opened():
+		t.Fatal("false positive")
+	default:
+	}
+}

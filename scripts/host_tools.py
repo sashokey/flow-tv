@@ -1,0 +1,55 @@
+from pathlib import Path
+import hashlib
+import os
+import shutil
+import sys
+
+from inputs import LOCK, archive, check, unpack, unzip
+
+
+GO = "go-darwin-arm64.tar.gz"
+BUILD = "build-tools_r37_macosx.zip"
+PLATFORM = "platform-37.2_r02.zip"
+ANDROID = "https://dl.google.com/android/repository/"
+
+
+def acquire(cache, name, url):
+    return archive(cache, {"file": name, "url": url, "sha256": LOCK["toolHashes"][name]})
+
+
+def reject_shadow(candidate, verified):
+    if not verified.is_file() or verified.is_symlink():
+        raise ValueError(verified.name)
+    if candidate:
+        with verified.open("rb") as stream:
+            expected = hashlib.file_digest(stream, "sha256").hexdigest()
+        check(Path(candidate).resolve(), expected)
+
+
+def prepare(out):
+    cache = Path(os.environ.get("FLOW_CACHE", out / "archives")).resolve()
+    cache.mkdir(parents=True, exist_ok=True)
+    signer = shutil.which("rcodesign")
+    if not signer:
+        raise ValueError("rcodesign")
+    check(Path(signer).resolve(), LOCK["toolHashes"]["rcodesign"])
+    go = acquire(cache, GO, f'https://go.dev/dl/go{LOCK["tools"]["go"]}.darwin-arm64.tar.gz')
+    build = acquire(cache, BUILD, ANDROID + BUILD)
+    platform = acquire(cache, PLATFORM, ANDROID + PLATFORM)
+    host = out / "host"
+    host.mkdir()
+    unpack(go, host / "go")
+    for sdk in (build, platform):
+        unzip(sdk, host)
+    (host / "bin").mkdir()
+    shutil.copyfile(signer, host / "bin/rcodesign")
+    check(host / "bin/rcodesign", LOCK["toolHashes"]["rcodesign"])
+    (host / "bin/rcodesign").chmod(0o755)
+    reject_shadow(shutil.which("go"), host / "go/bin/go")
+    for name in ("aapt2", "d8", "zipalign", "apksigner"):
+        reject_shadow(shutil.which(name), host / "android-37.0" / name)
+    reject_shadow(os.environ.get("ANDROID_JAR"), host / "android-37.2/android.jar")
+
+
+if __name__ == "__main__":
+    prepare(Path(sys.argv[1]).resolve())

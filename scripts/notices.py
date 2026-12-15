@@ -1,0 +1,165 @@
+from pathlib import Path
+import hashlib
+import json
+import os
+import re
+import shutil
+import sys
+import tarfile
+import tomllib
+
+from inputs import ROOT, LOCK, check
+
+FILES = {
+    "osvp": ["LICENSE"],
+    "openssl": ["LICENSE.txt"],
+    "mpv": ["Copyright", "LICENSE.LGPL"],
+    "ffmpeg": ["COPYING.LGPLv2.1", "COPYING.LGPLv3", "COPYING.GPLv3", "LICENSE.md"],
+    "harfbuzz": ["COPYING", "COPYING.unicode"],
+    "ass": ["COPYING"],
+    "fribidi": ["COPYING"],
+    "pkgconf": ["COPYING"],
+    "freetype": ["LICENSE.TXT", "docs/FTL.TXT"],
+    "placebo": ["LICENSE"],
+    "vulkan": ["LICENSE.md", "LICENSES/Apache-2.0.txt", "LICENSES/MIT.txt"],
+}
+MODULE = Path("crates/svpflow2/src")
+
+
+def copy_verified(src, dest, expected):
+    check(src, expected)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(src, dest)
+    check(dest, expected)
+
+
+def material(out, relative, dest):
+    copy_verified(out / relative, dest, LOCK["materials"][relative])
+
+
+def runtime_files(out, folder, prefix):
+    for path in LOCK["materials"]:
+        if path.startswith(prefix):
+            material(out, path, folder / path.removeprefix(prefix))
+
+
+def mac(out, resources):
+    runtime_files(out, resources / "notices/go", "host/go/")
+
+
+def cargo(out, notices, relink):
+    lock = out / "src/osvp/Cargo.lock"
+    check(lock, LOCK["cargo"])
+    crates = tomllib.loads(lock.read_text())["package"]
+    checksums = {p["name"] + "-" + p["version"] + ".crate": p["checksum"]
+                 for p in crates if "checksum" in p}
+    files = sorted((out / "cargo/registry").glob("cache/*/*.crate"))
+    if len(files) != len(LOCK["crates"]) or {p.name for p in files} != set(LOCK["crates"]):
+        raise ValueError("crate inventory")
+    for path in files:
+        if checksums[path.name] != LOCK["crates"][path.name]:
+            raise ValueError(path.name)
+        copy_verified(path, relink / "crates" / path.name, checksums[path.name])
+        with tarfile.open(relink / "crates" / path.name) as archive:
+            crate_materials(archive, path.stem, notices / "rust" / path.stem, out)
+
+
+def crate_materials(archive, stem, target, out):
+    target.mkdir(parents=True)
+    for member in archive:
+        path = Path(member.name)
+        if path.parent == Path(stem) and path.name.startswith(("LICENSE", "COPYING", "NOTICE")):
+            if not member.isfile() or not member.size:
+                raise ValueError(member.name)
+            (target / path.name).write_bytes(archive.extractfile(member).read())
+    if not any(target.iterdir()):
+        info = tomllib.loads(archive.extractfile(stem + "/Cargo.toml").read().decode())
+        if "Apache-2.0" not in info["package"]["license"].split(" OR "):
+            raise ValueError(stem)
+        material(out, "src/osvp/LICENSE", target / "LICENSE")
+
+
+def verified_text(out, path):
+    check(out / path, LOCK["materials"][path])
+    return (out / path).read_text()
+
+
+def freetype_credit(out):
+    readme = verified_text(out, "src/freetype/README")
+    years = re.search(r"\b\d{4}-(\d{4}) by\b", readme)
+    text = verified_text(out, "src/freetype/docs/FTL.TXT")
+    example = re.search(r'"""([^"]*<year>[^"]*)"""', text)
+    if not years or not example:
+        raise ValueError("freetype")
+    return " ".join(example[1].replace("<year>", years[1]).split())
+
+
+def write_summary(out, folder):
+    project = tomllib.loads(verified_text(out, "src/osvp/pyproject.toml"))["project"]
+    sources = {key: LOCK["archives"][key] for key in LOCK["sources"]}
+    (folder / "sources.json").write_text(json.dumps(sources, indent=2) + "\n")
+    lines = [" | ".join([project["name"], *(author["name"] for author in project["authors"]),
+                        project["license"]]), freetype_credit(out)]
+    for name in sources:
+        paths = sorted(p.relative_to(folder).as_posix() for p in (folder / name).rglob("*") if p.is_file())
+        lines.append(" | ".join([name, sources[name]["url"], *paths]))
+    (folder / "credits.txt").write_text("\n".join(lines) + "\n")
+
+
+def write_changes(out, notices, relink):
+    product = json.loads((ROOT / "locales/en.json").read_bytes())["app_name"]
+    revision = LOCK["archives"]["osvp"]["url"].rsplit("/", 1)[1]
+    files = [(MODULE / name, out / "port/engine" / MODULE / name, LOCK["generated"][name])
+             for name in ("lib.rs", "reference.rs", "gles.rs")]
+    files.append((Path("render/flow_shader.h"), out / "render/flow_shader.h", LOCK["release"]["render/flow_shader.h"]))
+    records = []
+    for path, source, digest in files:
+        check(source, digest)
+        before = LOCK["inputs"].get(path.name)
+        if before:
+            check(out / "src/osvp" / path, before)
+        record = dict(by=product, path=path.as_posix(), revision=revision, before=before,
+                      after=digest, operation="modified" if before else "added")
+        records.append(record)
+        marker = json.dumps(json.dumps(record, sort_keys=True))
+        line = f"#![doc = {marker}]" if path.suffix == ".rs" else f"#define FLOWTV_SOURCE {marker}"
+        target = relink / "modified" / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(line.encode() + b"\n" + source.read_bytes())
+    for directory in (notices / "osvp", relink / "modified"):
+        (directory / "CHANGES").write_text(json.dumps(records, indent=2) + "\n")
+
+
+def prepare(out):
+    notices, relink = out / "notices", out / "relink"
+    if notices.exists() or relink.exists():
+        raise ValueError("nonempty output")
+    cache = Path(os.environ.get("FLOW_CACHE", out / "archives"))
+    for name in LOCK["sources"]:
+        row = LOCK["archives"][name]
+        copy_verified(cache / row["file"], relink / "src" / row["file"], row["sha256"])
+        for filename in FILES[name]:
+            material(out, f"src/{name}/{filename}", notices / name / Path(filename).name)
+    extra = "src/ms-use/COPYING"
+    material(out, "src/harfbuzz/" + extra, notices / "harfbuzz" / extra)
+    cargo(out, notices, relink)
+    runtime_files(out, notices / "ndk", "tools/android-ndk-r30/")
+    runtime_files(out, notices / "rust", "tools/share/doc/rust/")
+    write_changes(out, notices, relink)
+    write_summary(out, notices)
+    for file in sorted((out / "prefix/lib").glob("*.a")):
+        with file.open("rb") as stream:
+            digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        copy_verified(file, relink / "static" / file.name, digest)
+    shutil.copytree(notices, relink / "notices")
+    for name in ("scripts", "opensvpflow", "android/native", "locales"):
+        shutil.copytree(ROOT / name, relink / name)
+    shutil.copyfile(ROOT / "dependencies.lock", relink / "dependencies.lock")
+
+
+if __name__ == "__main__":
+    output = Path(sys.argv[1]).resolve()
+    if len(sys.argv) == 3:
+        mac(output, Path(sys.argv[2]))
+    else:
+        prepare(output)

@@ -1,0 +1,235 @@
+#include <cassert>
+#include <vector>
+#include <string>
+#include "../native/sequence.h"
+
+static constexpr Rate screen{60000,1001};
+
+void testCadence() {
+    for(auto fps: {Rate{24000,1001}, Rate{24,1}, Rate{25,1}, Rate{30000,1001}}){
+        auto dst=target(fps,screen);
+        assert(dst.n==2*fps.n && dst.d==fps.d);
+        for(int i=1;i<=10000;i++){
+            int64_t actual=stamp(i,dst);
+            assert(actual>stamp(i-1,dst));
+            assert(std::abs(actual*dst.n-i*1000000000LL*dst.d)<=dst.n/2);
+        }
+    }
+    assert(!target({30,1},screen).n);
+    assert(!target({0,1},screen).n);
+    assert(!target({24,0},screen).n);
+    auto fitted=fit(3840,2160,1920,1080);
+    assert(fitted.w==1920 && fitted.h==1080);
+    assert(fit(1280,720,1920,1080).w==1280);
+    auto options=profileOptions({48000,1001});
+    for(auto& text:options)assert(text.find("fast:2")!=std::string::npos);
+    for(auto setting:{"exact:true","overlap:0","distance:-4","distance:-6","width:1050","satd:false","refine:[]"})
+        assert(options[1].find(setting)!=std::string::npos);
+    for(auto setting:{"num:48000,den:1001","algo:23","scene:{mode:0","force13:false","blend:false","zero:0","scene:2080801","cover:80","dedup:0"})
+        assert(options[2].find(setting)!=std::string::npos);
+}
+
+struct Queue {
+    std::vector<Job> jobs;
+    void submit(Job job){ jobs.push_back(job); }
+    void complete() {
+        for(auto& job:jobs) {
+            job->warp.algorithm=23;
+            job->warp.phase=128;
+            job->warp.grid={1,1};
+            job->warp.block={16,16};
+            job->warp.xy.resize(4);
+            job->warp.extended.resize(4);
+            job->warp.coverage.resize(2);
+            job->result=1;
+            job->ready=true;
+        }
+    }
+};
+
+struct Output {
+    std::vector<int> order;
+    void video(const Image& image){order.push_back(2*image->texture);}
+    void render(const Image* pair,const Warp& warp) {
+        assert(pair[1]->texture==pair[0]->texture+1);
+        assert(warp.phase==128 && warp.algorithm==23);
+        order.push_back(2*pair[0]->texture+1);
+    }
+    void swap(){}
+};
+
+Image image(int index, int luma){
+    auto frame=std::make_shared<Pixels>(Size{8,8});
+    frame->texture=index;
+    frame->pts=stamp(index,Rate{24000,1001})/1000;
+    std::fill(frame->data.begin(),frame->data.end(),luma);
+    return frame;
+}
+
+void testDrain(int n){
+    Output output;
+    Queue queue;
+    Sequence timeline({24000,1001},queue);
+    for(int i=0;i<n;++i){
+        auto value=image(i,i%3==0?0:255);
+        if(i+1==n)timeline.finish(value,1);else timeline.add(value,1);
+        queue.complete();
+        while(timeline.backlog()>1)timeline.show(output,INT64_MAX);
+    }
+    while(timeline.backlog())timeline.show(output,INT64_MAX);
+    assert(output.order.size()==size_t(std::max(0,2*n-1)));
+    assert(queue.jobs.size()==size_t(std::max(0,n-1)));
+    for(int i=0;i<int(output.order.size());++i)assert(output.order[i]==i);
+    for(int i=0;i<n-1;++i)assert(queue.jobs[i]->position()==2*i+1);
+}
+
+void testUniformEveryPair(){
+    for(int change:{0,1,255}){
+        Output output;
+        Queue queue;
+        Sequence timeline({25,1},queue);
+        timeline.add(image(0,0),1);
+        timeline.finish(image(1,change),1);
+        queue.complete();
+        while(timeline.backlog())timeline.show(output,INT64_MAX);
+        assert((output.order==std::vector<int>{0,1,2}));
+    }
+}
+
+void testQueuePressure(){
+    Queue queue;
+    Output output;
+    Sequence timeline({24,1},queue);
+    for(int i=0;i<14;i++)timeline.add(image(i,0),stamp(i,{24,1})+1);
+    timeline.finish(image(14,255),800000000);
+    auto before=timeline.next();
+    timeline.resume(9000000000);
+    assert(timeline.next()==before+9000000000);
+    timeline.show(output,before);
+    assert(output.order.empty());
+    timeline.show(output,INT64_MAX);
+    timeline.show(output,INT64_MAX);
+    assert(output.order.size()==1);
+    queue.complete();
+    while(timeline.backlog())timeline.show(output,INT64_MAX);
+    assert(output.order.size()==29);
+}
+
+void testInvalidGraphOutput(){
+    for(int error:{1,2,3}){
+        Queue queue;
+        Output output;
+        Sequence timeline({24,1},queue);
+        timeline.add(image(0,0),1);
+        timeline.finish(image(1,10),2);
+        queue.complete();
+        auto& job=*queue.jobs[0];
+        if(error==1)job.result=3;
+        if(error==2)job.warp.algorithm=13;
+        if(error==3)job.warp.phase=127;
+        timeline.show(output,INT64_MAX);
+        bool failed=false;
+        try{timeline.show(output,INT64_MAX);}catch(const std::exception&){failed=true;}
+        assert(failed && output.order.size()==1);
+    }
+}
+
+void testPausedSeekAndNewGeneration(){
+    Output output;
+    for(int batch:{0,1}){
+        Queue queue;
+        Sequence timeline({24,1},queue);
+        int start=batch*20;
+        auto first=image(start,0);
+        timeline.preview(output,first);
+        timeline.add(first,1);
+        timeline.add(image(start+1,60),2);
+        timeline.finish(image(start+2,100),3);
+        queue.complete();
+        while(timeline.backlog())timeline.show(output,INT64_MAX);
+    }
+    assert((output.order==std::vector<int>{0,1,2,3,4,40,41,42,43,44}));
+}
+void testSourceTimedPairs(){
+    Queue queue;
+    Output output;
+    Sequence timeline({25,1},queue);
+    constexpr Ns first=5200000;
+    constexpr Ns arrival=7300000000;
+    constexpr Ns shift=1100000000;
+    const std::vector<Ns> points={0,40000,60000,80000,100000,161000,240000,280000,360000};
+    for(size_t i=0;i<points.size();++i){
+        auto frame=image(i,1);
+        frame->pts=first+points[i];
+        if(i+1==points.size())timeline.finish(frame,arrival);
+        else timeline.add(frame,arrival);
+    }
+    queue.complete();
+    const auto base=timeline.next();
+    for(size_t i=0;i<2*points.size()-1;++i){
+        if(i==6)timeline.resume(shift);
+        size_t left=i/2,right=(i+1)/2;
+        Ns offset=(points[left]+points[right])*500;
+        auto expected=base+offset+(i>=6?shift:0);
+        assert(timeline.next()==expected);
+        assert(!timeline.show(output,expected-1));
+        assert(timeline.show(output,expected));
+        assert(timeline.visible()==first+offset/1000);
+        assert(output.order.back()==int(i));
+    }
+    assert(!timeline.backlog());
+    assert(queue.jobs.size()==points.size()-1);
+}
+
+void testRoundingPreservesOrder(){
+    Queue queue;
+    Output output;
+    Sequence timeline({25,1},queue);
+    const std::vector<Ns> points={0,80020,80030,119990,119995,200000};
+    for(size_t i=0;i<points.size();++i){
+        auto frame=image(i,1);
+        frame->pts=points[i];
+        timeline.add(frame,1000000000);
+    }
+    timeline.finish({},1000000000);
+    queue.complete();
+    Ns last=0;
+    while(timeline.backlog()){
+        auto due=timeline.next();
+        assert(due>last);
+        assert(timeline.show(output,due));
+        last=due;
+    }
+    assert(output.order.size()==points.size()*2-1);
+}
+
+void testRoundedConstantRate(){
+    Queue queue;
+    Output output;
+    Rate rate{24000,1001};
+    Sequence timeline(rate,queue);
+    for(int i=0;i<12;++i){
+        auto frame=image(i,1);
+        frame->pts=(stamp(i,rate)+500000)/1000000*1000;
+        if(i==11)timeline.finish(frame,1000000000);
+        else timeline.add(frame,1000000000);
+    }
+    queue.complete();
+    const auto base=timeline.next();
+    for(int i=0;i<23;++i){
+        assert(std::abs(timeline.next()-base-stamp(i,target(rate,screen)))<=1);
+        assert(timeline.show(output,timeline.next()));
+    }
+}
+
+int main(){
+    testSourceTimedPairs();
+    testRoundedConstantRate();
+    testRoundingPreservesOrder();
+    testPausedSeekAndNewGeneration();
+    testCadence();
+    for(int count:{0,1,2,3,605})testDrain(count);
+    testUniformEveryPair();
+    testQueuePressure();
+    testInvalidGraphOutput();
+}

@@ -33,3 +33,28 @@ google-services.json
 
 # Android Profiling
 *.hprof
+
+*.app/
+*.appex/
+*.p12
+*.pem
+*.key
+*.pass
+*.so
+*.dylib
+*.a
+*.class
+*.dex
+*.o
+*.source
+*.csv
+*.mkv
+*.mp4
+*.mov
+*.zip
+*.tar.*
+.DS_Store
+__pycache__/
+target/
+work/
+outputs/

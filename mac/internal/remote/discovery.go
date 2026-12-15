@@ -1,0 +1,197 @@
+package remote
+
+import (
+	"bufio"
+	"context"
+	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/json"
+	"errors"
+	"net"
+	"net/netip"
+	"time"
+)
+
+type TV struct {
+	Name    string
+	Control netip.AddrPort
+	Pairing netip.AddrPort
+}
+type Peer struct {
+	Name string
+	ID   [32]byte
+}
+type Vault interface {
+	Save([]byte) error
+	Load() ([]byte, error)
+}
+
+type record struct {
+	Receiver    [32]byte
+	Peer        Peer
+	Certificate []byte
+	Private     []byte
+}
+type Controller struct {
+	vault    Vault
+	Discover func(context.Context) ([]TV, error)
+	name     string
+}
+
+func New(v Vault, browse func(context.Context) ([]TV, error), name string) *Controller {
+	return &Controller{v, browse, name}
+}
+
+var ErrNegotiation = errors.New("remote_failed")
+var ErrUnavailable = errors.New("no_tv")
+var ErrUnpaired = errors.New("pair_failed")
+
+func (c *Controller) load() (record, error) {
+	encoded, e := c.vault.Load()
+	if e != nil {
+		return record{}, e
+	}
+	defer clear(encoded)
+	var r record
+	if json.Unmarshal(encoded, &r) != nil || r.Peer.ID == [32]byte{} || len(r.Certificate) == 0 || len(r.Private) == 0 {
+		return record{}, ErrUnpaired
+	}
+	return r, nil
+}
+func (c *Controller) BindReceiver(peer Peer, receiver [32]byte) error {
+	r, e := c.load()
+	if e != nil {
+		return e
+	}
+	defer clear(r.Private)
+	if peer.ID != r.Peer.ID || receiver == [32]byte{} {
+		return ErrUnpaired
+	}
+	r.Receiver = receiver
+	data, e := json.Marshal(r)
+	if e != nil {
+		return e
+	}
+	defer clear(data)
+	return c.vault.Save(data)
+}
+func (c *Controller) Paired() (Peer, error) {
+	r, e := c.load()
+	clear(r.Private)
+	return r.Peer, e
+}
+func openChannel(ctx context.Context, target netip.AddrPort, client tls.Certificate, expected [32]byte) (*channel, *x509.Certificate, error) {
+	if !target.IsValid() || target.Port() == 0 {
+		return nil, nil, ErrUnavailable
+	}
+	config := &tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: true,
+		GetClientCertificate: func(*tls.CertificateRequestInfo) (*tls.Certificate, error) { return &client, nil },
+		VerifyConnection: func(state tls.ConnectionState) error {
+			if len(state.PeerCertificates) == 0 {
+				return ErrUnpaired
+			}
+			if expected != [32]byte{} && sha256.Sum256(state.PeerCertificates[0].Raw) != expected {
+				return ErrUnpaired
+			}
+			return nil
+		}}
+	dialer := tls.Dialer{Config: config, NetDialer: &net.Dialer{Timeout: 4 * time.Second}}
+	conn, e := dialer.DialContext(ctx, "tcp4", target.String())
+	if e != nil {
+		return nil, nil, e
+	}
+	ch := &channel{conn, bufio.NewReader(conn)}
+	context.AfterFunc(ctx, func() { conn.Close() })
+	return ch, conn.(*tls.Conn).ConnectionState().PeerCertificates[0], nil
+}
+
+func (c *Controller) Find(ctx context.Context) ([]TV, error) {
+	for attempt := 0; attempt < 2; attempt++ {
+		if e := ctx.Err(); e != nil {
+			return nil, e
+		}
+		entries, e := c.Discover(ctx)
+		if e == nil && len(entries) > 0 {
+			return entries, nil
+		}
+		if e != nil && !errors.Is(e, ErrUnavailable) {
+			return nil, e
+		}
+	}
+	return nil, ErrUnavailable
+}
+
+func (c *Controller) Connect(ctx context.Context, peer Peer) (*Control, error) {
+	return c.ConnectSelected(ctx, peer, TV{})
+}
+
+func (c *Controller) ConnectSelected(ctx context.Context, peer Peer, selected TV) (*Control, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	saved, e := c.load()
+	if e != nil || saved.Peer.ID != peer.ID {
+		return nil, ErrUnpaired
+	}
+	defer clear(saved.Private)
+	key, e := x509.ParsePKCS1PrivateKey(saved.Private)
+	if e != nil {
+		return nil, ErrUnpaired
+	}
+	cert := tls.Certificate{Certificate: [][]byte{saved.Certificate}, PrivateKey: key}
+	if selected.Control.IsValid() {
+		active, err := connectPaired(ctx, []TV{selected}, peer, cert)
+		if err == nil {
+			active.Receiver = saved.Receiver
+			return active, nil
+		}
+		if !errors.Is(err, ErrUnavailable) {
+			return nil, err
+		}
+	}
+	for attempt := 0; attempt < 2; attempt++ {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		entries, err := c.Discover(ctx)
+		if err != nil {
+			if errors.Is(err, ErrUnavailable) {
+				continue
+			}
+			return nil, err
+		}
+		active, err := connectPaired(ctx, entries, peer, cert)
+		if err == nil {
+			active.Receiver = saved.Receiver
+		}
+		if !errors.Is(err, ErrUnavailable) {
+			return active, err
+		}
+	}
+	return nil, ErrUnavailable
+}
+
+func connectPaired(ctx context.Context, entries []TV, peer Peer, cert tls.Certificate) (*Control, error) {
+	problem := ErrUnavailable
+	for _, tv := range entries {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		stream, _, err := openChannel(ctx, tv.Control, cert, peer.ID)
+		if err != nil {
+			continue
+		}
+		problem = ErrNegotiation
+		ctl := &Control{channel: stream, ID: peer.ID, Remote: tv.Control, Local: stream.LocalAddr().(*net.TCPAddr).AddrPort().Addr().Unmap()}
+		if err = ctl.negotiate(); err == nil {
+			go ctl.keepAlive()
+			return ctl, nil
+		}
+		stream.Close()
+	}
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	return nil, problem
+}

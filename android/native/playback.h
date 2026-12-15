@@ -1,0 +1,107 @@
+#pragma once
+#include <algorithm>
+#include <cstdint>
+#include <stdexcept>
+#include <optional>
+#include <utility>
+
+template<class Pending,class Consume,class Present>
+void playbackTurn(Pending pending,Consume consume,Present present){
+    if(pending())consume();
+    if(!pending())present();
+}
+
+class OutputClock {
+    std::optional<int64_t> suspended;
+public:
+    bool stopped()const{return suspended.has_value();}
+    int64_t transition(bool paused,bool buffering,int64_t time){
+        if(paused||buffering){
+            if(!suspended)suspended=time;
+            return 0;
+        }
+        if(!suspended)return 0;
+        auto interval=time-*suspended;
+        suspended.reset();
+        return interval;
+    }
+};
+
+class Timeline {
+    enum class State { Running, Requested, Seeking, Restarted, Closed };
+    State state=State::Running;
+    int64_t lower, upper, length=0, cursor=0, target=0, last=-1;
+    uint64_t epoch=1;
+    bool frozen=false;
+    bool trackingOutput=false;
+    bool resumeFromOutput=false;
+    int64_t periodUs=0;
+    std::optional<int64_t> requested;
+public:
+    Timeline(int64_t start,int64_t end):lower(start),upper(end),cursor(start),target(start){
+        if(start<0 || (end && end<=start) || (!end && start))throw std::invalid_argument("window");
+    }
+    int64_t limit() const { return upper?upper:length; }
+    int64_t position() const { return cursor; }
+    uint64_t generation() const {return epoch;}
+    bool paused() const {return frozen;}
+    bool waiting() const {return state==State::Requested||state==State::Seeking;}
+    bool contains(int64_t pts) const {return pts>=lower && (!upper || pts<upper);}
+    int64_t clamp(int64_t value)const{
+        int64_t high=limit();
+        return std::max(lower,high?std::min(high-100000,value):value);
+    }
+    void cadence(int64_t nanoseconds){periodUs=nanoseconds/1000;}
+    void request(int64_t targetUs){requested=targetUs;}
+    std::optional<int64_t> takeRequest(bool loaded){
+        if(!loaded||state!=State::Running)return {};
+        return std::exchange(requested,std::nullopt);
+    }
+    bool hasRequest()const{return requested.has_value();}
+    void duration(int64_t value){if(value>0)length=value;}
+    void update(int64_t pts){
+        if(!frozen && !waiting() && !trackingOutput && contains(pts))cursor=pts;
+    }
+    void presented(int64_t pts){
+        if(!contains(pts))throw std::runtime_error("output_time");
+        trackingOutput=true;
+        cursor=pts;
+    }
+    void setPaused(bool value){
+        if(value==frozen)return;
+        if(value)resumeFromOutput=trackingOutput;
+        else if(resumeFromOutput&&!requested)request(cursor);
+        frozen=value;
+    }
+    void replace(int64_t value){
+        ++epoch;
+        trackingOutput=false;
+        resumeFromOutput=false;
+        target=cursor=clamp(value);
+        last=-1;
+        state=State::Restarted;
+    }
+    int64_t seekTo(int64_t value){
+        replace(value);
+        state=State::Requested;
+        return target;
+    }
+    void seeking(){if(state==State::Requested)state=State::Seeking;}
+    void restart(){if(state==State::Seeking)state=State::Restarted;}
+    bool accept(uint64_t batch,int64_t pts){
+        if(batch!=epoch||state==State::Closed||waiting()||!contains(pts)||pts<=last)return false;
+        if(state==State::Restarted && target>0){
+            const auto tolerance=std::max<int64_t>(250000,periodUs+3000);
+            if(pts<target-1000 || pts-target>tolerance)return false;
+        }
+        last=pts;
+        state=State::Running;
+        return true;
+    }
+    bool close(){
+        if(state==State::Closed)return false;
+        state=State::Closed;
+        ++epoch;
+        return true;
+    }
+};
