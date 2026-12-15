@@ -15,5 +15,8 @@ javac -Xlint:all -Werror --release 17 -cp "$ANDROID_JAR" -d "$temp" "$src"/{Play
 for test in ControlsTest OverlayLayoutTest LifetimeTest PermissionTest BufferingTest; do
     java -cp "$temp" "local.flowtv.player.$test"
 done
+javac -Xlint:all -Werror --release 17 -cp "$ANDROID_JAR" -d "$temp/frames" \
+    "$src/FrameSignals.java" android/tests/{HandlerThread,FrameSignalsTest}.java
+java -cp "$temp/frames" local.flowtv.player.FrameSignalsTest
 bash scripts/test-deps.sh "$out"
 python3 -B -Werror android/tests/package_test.py "$out"

@@ -84,7 +84,7 @@ final class Playback implements SurfaceHolder.Callback {
             ui.post(() -> {
                 if (life.current(id)) lower = remote == null ? 0 : remote.start;
             });
-            int result = Player.play(id,output,source.descriptor(),hz,from,remote,frozen);
+            int result = FrameSignals.run(() -> Player.play(id,output,source.descriptor(),hz,from,remote,frozen));
             ui.post(() -> finish(id,result));
         } catch (IOException | GeneralSecurityException | RuntimeException error) {
             ui.post(() -> finish(id,1));

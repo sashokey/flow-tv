@@ -24,11 +24,8 @@ public final class Player extends Activity {
     private Enrollment pairing;
     private TextView status;
     private Playback playback;
-    private static final android.os.HandlerThread signal =
-            new android.os.HandlerThread("flow.frames",android.os.Process.THREAD_PRIORITY_DISPLAY);
     static {
         System.loadLibrary("flowtv");
-        signal.start();
     }
 
     static native void select(int ticket);
@@ -50,7 +47,7 @@ public final class Player extends Activity {
     static native int play(int ticket, Surface screen, int fd, float hz, long start, SourceSpec remote, boolean paused);
 
     public static void listen(SurfaceTexture texture,int token) {
-        texture.setOnFrameAvailableListener(t -> available(token),new android.os.Handler(signal.getLooper()));
+        texture.setOnFrameAvailableListener(t -> available(token),new android.os.Handler(FrameSignals.current().getLooper()));
     }
 
     public static SurfaceTexture texture(int id,int token) {
