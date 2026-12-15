@@ -58,7 +58,6 @@ void endActivity(void *token) {
 void runApplication(void) {
     @autoreleasepool {
         NSApplication *app = NSApplication.sharedApplication;
-        [app setActivationPolicy:NSApplicationActivationPolicyRegular];
         app.delegate = application;
         [app run];
     }

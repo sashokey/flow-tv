@@ -10,12 +10,17 @@ APP = Path(sys.argv.pop(1)) / "Flow TV.app" / "Contents"
 
 
 class Bundle(unittest.TestCase):
+    def test_sender_launches_without_a_dock_tile(self):
+        info = plistlib.loads((APP / "Info.plist").read_bytes())
+        self.assertIs(info.get("LSUIElement"), True)
+        self.assertFalse(info.get("LSBackgroundOnly"))
+
     def test_signed_bundle_layout(self):
         self.assertTrue((APP / "MacOS/FlowTV").is_file())
         info = plistlib.loads((APP / "Info.plist").read_bytes())
         self.assertEqual(info["CFBundleIdentifier"], "local.flowtv.sender")
-        self.assertEqual(info["CFBundleShortVersionString"], "1.5.1")
-        self.assertEqual(info["CFBundleVersion"], "1.5.1")
+        self.assertEqual(info["CFBundleShortVersionString"], "1.5.2")
+        self.assertEqual(info["CFBundleVersion"], "1.5.2")
         self.assertEqual(info["NSBonjourServices"], ["_androidtvremote2._tcp"])
         folders = list((APP/"Resources").glob("*.lproj"))
         self.assertEqual(len(folders), 11)
@@ -55,8 +60,8 @@ class Bundle(unittest.TestCase):
         self.assertTrue((action/"MacOS/Play").is_file())
         info = plistlib.loads((action/"Info.plist").read_bytes())
         self.assertEqual(info["CFBundleIdentifier"],"local.flowtv.sender.play")
-        self.assertEqual(info["CFBundleShortVersionString"], "1.5.1")
-        self.assertEqual(info["CFBundleVersion"], "1.5.1")
+        self.assertEqual(info["CFBundleShortVersionString"], "1.5.2")
+        self.assertEqual(info["CFBundleVersion"], "1.5.2")
         self.assertEqual(info["NSExtension"]["NSExtensionPointIdentifier"],"com.apple.services")
         self.assertTrue(info["NSExtension"]["NSExtensionAttributes"]["NSExtensionServiceAllowsFinderPreviewItem"])
         folders = list((action/"Resources").glob("*.lproj"))
