@@ -1,5 +1,7 @@
 package local.flowtv.player;
 
+import org.checkerframework.checker.nullness.qual.Nullable;
+
 import android.content.Context;
 import android.net.Uri;
 import android.os.ParcelFileDescriptor;
@@ -10,13 +12,13 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
 final class MovieFile implements AutoCloseable {
-    private final Uri local;
-    private final LaunchLink launch;
-    private final byte[] proof;
+    private final @Nullable Uri local;
+    private final @Nullable LaunchLink launch;
+    private final byte @Nullable [] proof;
     private volatile boolean notified;
-    private ParcelFileDescriptor fd;
-    private SourceSpec remote;
-    private ScheduledFuture<?> lease;
+    private @Nullable ParcelFileDescriptor fd;
+    private @Nullable SourceSpec remote;
+    private @Nullable ScheduledFuture<?> lease;
 
     MovieFile(Uri uri) {
         if (!"content".equals(uri.getScheme())) throw new SecurityException();
@@ -34,8 +36,9 @@ final class MovieFile implements AutoCloseable {
 
     void open(Context context, ScheduledExecutorService timer, Runnable lost) throws IOException, GeneralSecurityException {
         if (launch != null && remote == null) {
-            remote = SourceSpec.resolve(launch,proof,context.getCacheDir());
-            SourceSpec source = remote;
+            if (proof == null) throw new SecurityException();
+            SourceSpec source = SourceSpec.resolve(launch,proof,context.getCacheDir());
+            remote = source;
             lease = timer.scheduleWithFixedDelay(() -> {
                 try {
                     source.heartbeat();
@@ -65,7 +68,7 @@ final class MovieFile implements AutoCloseable {
     }
 
     int descriptor() { return fd == null ? -1 : fd.getFd(); }
-    SourceSpec network() { return remote; }
+    @Nullable SourceSpec network() { return remote; }
 
     @Override public void close() throws IOException {
         if (lease != null) lease.cancel(true);

@@ -1,5 +1,7 @@
 package local.flowtv.player;
 
+import org.checkerframework.checker.nullness.qual.Nullable;
+
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -9,7 +11,11 @@ import java.util.Properties;
 public final class LaunchLinkTest {
     static final long NOW = 1800000000000L;
     static final Properties fixture = new Properties();
-    static String get(String key) { return fixture.getProperty(key); }
+    static String get(String key) {
+        String value = fixture.getProperty(key);
+        if (value == null) throw new AssertionError(key);
+        return value;
+    }
     static void reject(Runnable op) {
         try {
             op.run();
@@ -22,7 +28,7 @@ public final class LaunchLinkTest {
     static final class Memory implements TrustStore.Record {
         String data = "";
         boolean writable = true;
-        String transientValue;
+        @Nullable String transientValue;
         public String load() { return transientValue == null ? data : transientValue; }
         public boolean save(String value) { if (!writable) { transientValue = value; return false; } transientValue = null; data = value; return true; }
     }
@@ -81,7 +87,7 @@ public final class LaunchLinkTest {
         require(!record.data.isEmpty());
         TrustStore rebooted = new TrustStore(record);
         reject(() -> LaunchLink.parse(get("enroll"), NOW, rebooted, true));
-        for (String invalid : new String[]{get("expired"),get("foreign"),get("forged"),get("enroll"),
+        for (@Nullable String invalid : new @Nullable String[]{get("expired"),get("foreign"),get("forged"),get("enroll"),
                 url+"#tag",url+"&d=x",url.replace("v1","v2"),url.replace("play","other"),
                 url.replace("?d=","?d=A"),url+"=",url+".".repeat(2048),null}) {
             reject(() -> LaunchLink.parse(invalid, NOW, rebooted));

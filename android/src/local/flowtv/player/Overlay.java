@@ -1,5 +1,7 @@
 package local.flowtv.player;
 
+import android.content.Context;
+
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -28,7 +30,7 @@ final class Overlay extends ViewGroup {
     private final TextView elapsed;
     private final TextView total;
     private final DateTimeFormatter hours;
-    private OverlayLayout panel;
+    private OverlayLayout panel = new OverlayLayout(0, 0);
     private long position;
     private long duration;
     private long shownSecond = -1;
@@ -36,36 +38,36 @@ final class Overlay extends ViewGroup {
 
     Overlay(FrameLayout parent, Consumer<Command> action) {
         super(parent.getContext());
-        Locale locale = getResources().getConfiguration().getLocales().get(0);
+        Context context = parent.getContext();
+        Locale locale = context.getResources().getConfiguration().getLocales().get(0);
         hours = DateTimeFormatter.ofPattern("HH:mm:ss", locale).withDecimalStyle(DecimalStyle.of(locale));
+        backward = new TransportButton(context, Command.BACKWARD, action);
+        toggle = new TransportButton(context, Command.TOGGLE, action);
+        forward = new TransportButton(context, Command.FORWARD, action);
+        stop = new TransportButton(context, Command.STOP, action);
+        elapsed = clock(context, Gravity.LEFT);
+        total = clock(context, Gravity.RIGHT);
         setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{0, 0, 0x21000000, 0xb9000000, 0xf5000000}));
         setWillNotDraw(false);
-        backward = button(Command.BACKWARD, action);
-        toggle = button(Command.TOGGLE, action);
-        forward = button(Command.FORWARD, action);
-        stop = button(Command.STOP, action);
-        elapsed = clock(Gravity.LEFT);
-        total = clock(Gravity.RIGHT);
+        addView(backward);
+        addView(toggle);
+        addView(forward);
+        addView(stop);
+        addView(elapsed);
+        addView(total);
         setVisibility(GONE);
         parent.addView(this, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
     }
 
-    private TransportButton button(Command command, Consumer<Command> action) {
-        TransportButton button = new TransportButton(getContext(), command, action);
-        addView(button);
-        return button;
-    }
-
-    private TextView clock(int side) {
-        TextView view = new TextView(getContext());
+    private static TextView clock(Context context, int side) {
+        TextView view = new TextView(context);
         view.setTextColor(Color.WHITE);
         view.setTypeface(Typeface.DEFAULT_BOLD);
         view.setFontFeatureSettings("tnum");
         view.setIncludeFontPadding(false);
         view.setGravity(side | Gravity.CENTER_VERTICAL);
         view.setMaxLines(1);
-        addView(view);
         return view;
     }
 

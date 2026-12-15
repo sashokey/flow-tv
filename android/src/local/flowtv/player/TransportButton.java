@@ -24,14 +24,14 @@ final class TransportButton extends ImageButton {
     TransportButton(Context context, Command command, Consumer<Command> action) {
         super(context, null, 0);
         this.command = command;
-        setFocusable(true);
-        setOnClickListener(v -> action.accept(command));
         paint.setTextAlign(Paint.Align.CENTER);
         paint.setTypeface(Typeface.DEFAULT_BOLD);
         paint.setTextSize(18);
         paint.setStrokeCap(Paint.Cap.ROUND);
-        seconds = NumberFormat.getIntegerInstance(getResources().getConfiguration()
+        seconds = NumberFormat.getIntegerInstance(context.getResources().getConfiguration()
                 .getLocales().get(0)).format(PlaybackControls.SKIP_SECONDS);
+        setFocusable(true);
+        setOnClickListener(v -> action.accept(command));
         updateDescription();
     }
 

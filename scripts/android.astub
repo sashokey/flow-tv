@@ -1,0 +1,9 @@
+import org.checkerframework.checker.nullness.qual.Nullable;
+import android.content.Context;
+import android.util.AttributeSet;
+
+package android.widget;
+
+class ImageButton {
+    ImageButton(Context context, @Nullable AttributeSet attrs, int defStyleAttr);
+}

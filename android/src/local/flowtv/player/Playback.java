@@ -1,5 +1,8 @@
 package local.flowtv.player;
 
+import org.checkerframework.checker.nullness.qual.Nullable;
+import org.checkerframework.checker.nullness.qual.MonotonicNonNull;
+
 import android.os.Handler;
 import android.os.Looper;
 import android.view.KeyEvent;
@@ -17,7 +20,8 @@ import java.util.concurrent.ScheduledExecutorService;
 
 final class Playback implements SurfaceHolder.Callback {
     private final Player player;
-    private final Overlay overlay;
+    private record Callbacks(Runnable tick, Runnable hide, Runnable seek, Overlay overlay) {}
+    private @MonotonicNonNull Callbacks callbacks;
     private final View loader;
     private final Buffering buffering = new Buffering();
     private final PlaybackControls controls = new PlaybackControls();
@@ -25,11 +29,8 @@ final class Playback implements SurfaceHolder.Callback {
     private final ExecutorService media = Executors.newSingleThreadExecutor();
     private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor();
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private final Runnable tick = this::refresh;
-    private final Runnable hide = this::hideControls;
-    private final Runnable seek = this::seekNow;
-    private MovieFile selected;
-    private Surface surface;
+    private @Nullable MovieFile selected;
+    private @Nullable Surface surface;
     private long resume;
     private long requested = -1;
     private boolean paused;
@@ -40,10 +41,15 @@ final class Playback implements SurfaceHolder.Callback {
         player = owner;
         SurfaceView video = new SurfaceView(player);
         root.addView(video,new FrameLayout.LayoutParams(-1,-1));
-        video.getHolder().addCallback(this);
         loader = player.getLayoutInflater().inflate(R.layout.buffering, root, false);
         root.addView(loader);
-        overlay = new Overlay(root,this::perform);
+        callbacks = new Callbacks(this::refresh, this::hideControls, this::seekNow, new Overlay(root, this::perform));
+        video.getHolder().addCallback(this);
+    }
+
+    private Callbacks callbacks() {
+        if (callbacks == null) throw new IllegalStateException();
+        return callbacks;
     }
 
     void replace(MovieFile next) {
@@ -58,19 +64,25 @@ final class Playback implements SurfaceHolder.Callback {
     }
 
     private void start() {
+        Surface output = surface;
+        MovieFile source = selected;
+        if (output == null || source == null) return;
         int id = life.start();
         if (id == 0) return;
         key = id;
         Player.select(id);
         updateLoader(Buffering.State.STARTING);
         player.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        Surface output = surface;
-        float refresh = player.getDisplay().getRefreshRate();
-        MovieFile source = selected;
+        android.view.Display display = player.getDisplay();
+        if (display == null) {
+            finish(id, 1);
+            return;
+        }
+        float refresh = display.getRefreshRate();
         long from = resume;
         boolean frozen = paused;
         media.execute(() -> decode(source,id,output,refresh,from,frozen));
-        ui.post(tick);
+        ui.post(callbacks().tick());
     }
 
     private void decode(MovieFile source,int id,Surface output,float hz,long from,boolean frozen) {
@@ -122,9 +134,9 @@ final class Playback implements SurfaceHolder.Callback {
             key = 0;
         }
         player.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        ui.removeCallbacks(tick);
-        ui.removeCallbacks(hide);
-        ui.removeCallbacks(seek);
+        ui.removeCallbacks(callbacks().tick());
+        ui.removeCallbacks(callbacks().hide());
+        ui.removeCallbacks(callbacks().seek());
         requested = -1;
         updateLoader(Buffering.State.READY);
         hideControls();
@@ -172,20 +184,21 @@ final class Playback implements SurfaceHolder.Callback {
     }
 
     private void refresh() {
-        if (!life.running()) return;
+        MovieFile source = selected;
+        if (!life.running() || source == null) return;
         Buffering.State state = playbackState();
         if (state != Buffering.State.STARTING) {
             int active = key;
-            selected.started(timer,() -> ui.post(() -> finish(active,1)));
+            source.started(timer,() -> ui.post(() -> finish(active,1)));
         }
         updateLoader(state);
-        overlay.update(requested >= 0 ? requested : Player.position(),Player.duration(),paused);
-        ui.postDelayed(tick,250);
+        callbacks().overlay().update(requested >= 0 ? requested : Player.position(),Player.duration(),paused);
+        ui.postDelayed(callbacks().tick(),250);
     }
 
     private void hideControls() {
         controls.hide();
-        overlay.hide();
+        callbacks().overlay().hide();
     }
 
     boolean back() {
@@ -214,15 +227,15 @@ final class Playback implements SurfaceHolder.Callback {
     private void perform(PlaybackControls.Command command) {
         switch (command) {
             case FOCUS:
-                overlay.reveal();
-                ui.removeCallbacks(hide);
+                callbacks().overlay().reveal();
+                ui.removeCallbacks(callbacks().hide());
                 return;
             case BACKWARD:
             case FORWARD:
                 requested = controls.seek(requested >= 0 ? requested : Player.position(),
                         lower,Player.duration(),command);
-                ui.removeCallbacks(seek);
-                ui.postDelayed(seek,140);
+                ui.removeCallbacks(callbacks().seek());
+                ui.postDelayed(callbacks().seek(),140);
                 break;
             case TOGGLE:
             case PLAY:
@@ -241,12 +254,12 @@ final class Playback implements SurfaceHolder.Callback {
                 return;
         }
         controls.reveal();
-        overlay.reveal();
+        callbacks().overlay().reveal();
         scheduleHide();
     }
 
     private void scheduleHide() {
-        ui.removeCallbacks(hide);
-        if (!paused) ui.postDelayed(hide,3500);
+        ui.removeCallbacks(callbacks().hide());
+        if (!paused) ui.postDelayed(callbacks().hide(),3500);
     }
 }

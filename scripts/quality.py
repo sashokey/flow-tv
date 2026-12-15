@@ -29,11 +29,25 @@ def install(files: dict[str, Path], tools: Path) -> None:
             wheel.extractall(tools / "mypy")
 
 
+def verify_java(cache: Path) -> str:
+    for path in ("scripts/java-check.sh", "scripts/android.astub"):
+        check(Path(path), LOCK["patchTools"][path])
+    version = LOCK["tools"]["checker"]
+    for name in ("checker", "checker-util", "checker-qual", "checker-qual-android"):
+        item = LOCK["archives"][name]
+        filename = f"{name}-{version}.jar"
+        if item["file"] != filename:
+            raise ValueError(filename)
+        check(cache / filename, item["sha256"])
+    return version
+
+
 def verify(out: Path) -> None:
     tools = out / "tools"
     for name, digest in LOCK["analyzers"].items():
         check(tools / "bin" / name, digest)
     cache = Path(os.environ.get("FLOW_CACHE", out / "archives"))
+    verify_java(cache)
     folder = tools / "mypy"
     expected: set[Path] = set()
     for name in WHEELS:
@@ -53,4 +67,8 @@ def verify(out: Path) -> None:
 
 
 if __name__ == "__main__":
-    verify(Path(sys.argv[1]))
+    output = Path(sys.argv[1])
+    if sys.argv[2:] == ["java"]:
+        print(verify_java(Path(os.environ.get("FLOW_CACHE", output / "archives"))))
+    else:
+        verify(output)

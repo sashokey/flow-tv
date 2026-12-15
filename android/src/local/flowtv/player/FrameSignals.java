@@ -1,13 +1,15 @@
 package local.flowtv.player;
 
+import org.checkerframework.checker.nullness.qual.Nullable;
+
 import android.os.HandlerThread;
 import android.os.Process;
 import java.util.function.IntSupplier;
 
 final class FrameSignals {
-    private static final ThreadLocal<HandlerThread> active = new ThreadLocal<>();
+    private static final ThreadLocal<@Nullable HandlerThread> active = new ThreadLocal<>();
 
-    static HandlerThread current() {
+    static @Nullable HandlerThread current() {
         return active.get();
     }
 

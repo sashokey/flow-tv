@@ -1,11 +1,13 @@
 package local.flowtv.player;
 
+import org.checkerframework.checker.nullness.qual.Nullable;
+
 import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
 
 public final class LocalEntry extends Activity {
-    @Override protected void onCreate(Bundle state) {
+    @Override protected void onCreate(@Nullable Bundle state) {
         super.onCreate(state);
         Intent incoming = getIntent();
         if (state == null && Entry.local(incoming.getAction(), incoming.getScheme())) {

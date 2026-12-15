@@ -222,6 +222,26 @@
       "file": "glslang-16.7.0-macos-universal-release.zip",
       "url": "https://github.com/KhronosGroup/glslang/releases/download/16.7.0/glslang-16.7.0-macos-universal-release.zip",
       "sha256": "3836a71b3061ae97774564322bf02076d09aa1442cfad8ca304e50c31380ecfd"
+    },
+    "checker": {
+      "file": "checker-4.5.0.jar",
+      "url": "https://repo.maven.apache.org/maven2/org/checkerframework/checker/4.5.0/checker-4.5.0.jar",
+      "sha256": "e5f078b7f3b2bb15812b3bcf860601ba2eeb2635aa9307aa3aa59c34ef36ec88"
+    },
+    "checker-util": {
+      "file": "checker-util-4.5.0.jar",
+      "url": "https://repo.maven.apache.org/maven2/org/checkerframework/checker-util/4.5.0/checker-util-4.5.0.jar",
+      "sha256": "eaada6d3136a42c1d5594b7d022c8df7db12fd5f0293d8fbb88c0c7b592b4e17"
+    },
+    "checker-qual": {
+      "file": "checker-qual-4.5.0.jar",
+      "url": "https://repo.maven.apache.org/maven2/org/checkerframework/checker-qual/4.5.0/checker-qual-4.5.0.jar",
+      "sha256": "1e75841c20bfb389fcd21eb89e84b2f7849577e2470124e9a7b8f65874643d20"
+    },
+    "checker-qual-android": {
+      "file": "checker-qual-android-4.5.0.jar",
+      "url": "https://repo.maven.apache.org/maven2/org/checkerframework/checker-qual-android/4.5.0/checker-qual-android-4.5.0.jar",
+      "sha256": "d118db8d6543519ae693ced634fbda6852cfa3d2cce459d0f789c2ed949899b1"
     }
   },
   "cargo": "45e720c88b7961e6c5959c8887e01fbc5b8eb40ecd4433648e8d7bc16da79181",
@@ -317,7 +337,9 @@
     "scripts/shaders.py": "fbc53cfe2442f22c73780489261ae7f733aaae7adc37ee6454c9932d5831d6e3",
     "scripts/inputs.py": "b4c27b7d897d1b04f09253abd0f54033faf14fa09f39af24af16d3f6fd22f8b5",
     "scripts/build-engine.sh": "5589666a15adf1cf61214bb2013d6e7298b9b9fa7daebcf4f06004fe88302273",
-    "scripts/quality.py": "c22645974e98655a9c76db80eba7b03363b291e3973f5bacf66f55255c30f5c2"
+    "scripts/quality.py": "28f4e3ac75c390c78c4a82f7ba0ae576bc24fcb6892a4c60c0ee5740c4fbcc3f",
+    "scripts/java-check.sh": "3024d1b6ba9ac37f98d6ab6656f7f6111e3f9b02b30fbaa58dfd586cae9db1d1",
+    "scripts/android.astub": "fabeb3dce3673eb24dee6ce6be5a80120671450ba0757a18dee254938dda5d86"
   },
   "release": {
     "render/flow_shader.h": "25c32dedc3355aebd4f6c78243d2a131f4c518df25bc2711fdc127b8f4057471"
@@ -355,7 +377,8 @@
     "glslang": "16.7.0",
     "staticcheck": "2026.2.2",
     "mypy": "2.4.1",
-    "xcodeBuild": "27C47"
+    "xcodeBuild": "27C47",
+    "checker": "4.5.0"
   },
   "resolved_patches": {
     "gles.rs": "e4e05152fde4aee401578c5af942be520f5f1ae27ddda1923afb954978dfc6cf",

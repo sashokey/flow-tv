@@ -71,9 +71,49 @@ class StrictChecks(unittest.TestCase):
         source = self.project / "android/tests/Receive.java"
         with source.open("a") as stream:
             stream.write("\nclass Probe { java.util.List raw; }\n")
-        result = self.execute("bash", "scripts/test-launch.sh")
+        result = self.execute("bash", "scripts/test-launch.sh", OUT)
         self.assertIn("[rawtypes]", result.stderr)
         self.assertNotEqual(result.returncode, 0)
+
+    def test_java_nullness(self) -> None:
+        source = self.project / "android/tests/Receive.java"
+        original = source.read_text()
+        command = ("bash", "scripts/test-launch.sh", OUT)
+        control = self.execute(*command)
+        self.assertEqual(control.returncode, 0, control.stderr)
+        source.write_text(original + """
+class NullProbe {
+    String value;
+    int size() {
+        String text = null;
+        return text.length();
+    }
+}
+""")
+        result = self.execute(*command)
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("[initialization.field.uninitialized]", result.stderr)
+        self.assertIn("[dereference.of.nullable]", result.stderr)
+        self.assertNotIn("TestJavaReceiverWithRealTLS", result.stdout)
+
+    def test_java_processor_required(self) -> None:
+        script = self.project / "scripts/java-check.sh"
+        self.assertTrue(script.is_file())
+        script.write_text(script.read_text().replace("NullnessChecker", "OptionalChecker"))
+        weakened = self.execute("bash", "scripts/test-launch.sh", OUT)
+        self.assertNotEqual(weakened.returncode, 0)
+        self.assertIn("java-check.sh", weakened.stderr)
+
+    def test_java_corrupt_processor(self) -> None:
+        cache = Path(self.env.get("FLOW_CACHE", OUT / "archives"))
+        jars = list(cache.glob("checker-*.jar"))
+        self.assertTrue(jars)
+        for jar in jars:
+            (self.base / jar.name).write_bytes(b"corrupt")
+        self.env["FLOW_CACHE"] = str(self.base)
+        result = self.execute("bash", "scripts/test-launch.sh", OUT)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("checker-", result.stderr)
 
     def test_child_warning(self) -> None:
         (self.project / "patches.py").write_text('import warnings\nwarnings.warn("probe")\n')

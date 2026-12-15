@@ -1,5 +1,7 @@
 package local.flowtv.player;
 
+import org.checkerframework.checker.nullness.qual.Nullable;
+
 import java.net.InetAddress;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -79,7 +81,7 @@ final class LaunchLink {
         return data;
     }
 
-    static LaunchLink inspect(String uri, long now) {
+    static LaunchLink inspect(@Nullable String uri, long now) {
         try {
             return verify(uri, now);
         } catch (GeneralSecurityException | java.net.UnknownHostException | IllegalArgumentException error) {
@@ -87,7 +89,7 @@ final class LaunchLink {
         }
     }
 
-    private static LaunchLink verify(String link, long now)
+    private static LaunchLink verify(@Nullable String link, long now)
             throws GeneralSecurityException, java.net.UnknownHostException {
         if (link == null || link.length() > 800 || !link.startsWith(PREFIX)) throw new SecurityException();
         int separator = link.indexOf('.', PREFIX.length());
@@ -105,11 +107,11 @@ final class LaunchLink {
         return new LaunchLink(ByteBuffer.wrap(body), id, now, link);
     }
 
-    static LaunchLink parse(String uri, long now, TrustStore trust) {
+    static LaunchLink parse(@Nullable String uri, long now, TrustStore trust) {
         return parse(uri, now, trust, false);
     }
 
-    static LaunchLink parse(String uri, long now, TrustStore trust, boolean remoteEntry) {
+    static LaunchLink parse(@Nullable String uri, long now, TrustStore trust, boolean remoteEntry) {
         try {
             LaunchLink result = verify(uri, now);
             trust.accept(result, now, remoteEntry);

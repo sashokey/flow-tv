@@ -1,5 +1,10 @@
 package local.flowtv.player;
 
+import android.window.OnBackInvokedCallback;
+
+import org.checkerframework.checker.nullness.qual.Nullable;
+import org.checkerframework.checker.nullness.qual.MonotonicNonNull;
+
 import android.app.Activity;
 import android.content.Intent;
 import java.io.File;
@@ -20,10 +25,10 @@ import java.util.concurrent.Executors;
 public final class Player extends Activity {
     static final String REMOTE = "local.flowtv.player.REMOTE";
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
-    private TrustStore trust;
-    private Enrollment pairing;
-    private TextView status;
-    private Playback playback;
+    private @MonotonicNonNull TrustStore trust;
+    private @Nullable Enrollment pairing;
+    private @MonotonicNonNull TextView status;
+    private @MonotonicNonNull Playback playback;
     static {
         System.loadLibrary("flowtv");
     }
@@ -33,10 +38,8 @@ public final class Player extends Activity {
     private static final String LAN = "android.permission.ACCESS_LOCAL_NETWORK";
     private static final int REQUEST_LAN = 41;
     private final NetworkAccess access = new NetworkAccess();
-    private String pendingSetup;
-    private final android.window.OnBackInvokedCallback back = () -> {
-        if (!playback.back()) finish();
-    };
+    private @Nullable String pendingSetup;
+    private @MonotonicNonNull OnBackInvokedCallback back;
     static native long position();
     static native long duration();
     static native boolean buffering();
@@ -44,10 +47,10 @@ public final class Player extends Activity {
     static native void pause(boolean paused);
     static native void seek(long target);
     private static native void available(int ticket);
-    static native int play(int ticket, Surface screen, int fd, float hz, long start, SourceSpec remote, boolean paused);
+    static native int play(int ticket, Surface screen, int fd, float hz, long start, @Nullable SourceSpec remote, boolean paused);
 
     public static void listen(SurfaceTexture texture,int token) {
-        texture.setOnFrameAvailableListener(t -> available(token),new android.os.Handler(FrameSignals.current().getLooper()));
+        texture.setOnFrameAvailableListener(t -> available(token),new android.os.Handler(initialized(FrameSignals.current()).getLooper()));
     }
 
     public static SurfaceTexture texture(int id,int token) {
@@ -56,7 +59,7 @@ public final class Player extends Activity {
         return texture;
     }
 
-    @Override protected void onCreate(Bundle state) {
+    @Override protected void onCreate(@Nullable Bundle state) {
         super.onCreate(state);
         trust = new TrustStore(new DurableTrust(new File(getNoBackupFilesDir(),"binding")));
         status = new TextView(this);
@@ -71,6 +74,9 @@ public final class Player extends Activity {
         setContentView(root);
         show(R.string.idle);
         if (PlaybackControls.platformBack(android.os.Build.VERSION.SDK_INT)) {
+            back = () -> {
+                if (!playback().back()) finish();
+            };
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                     android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,back);
         }
@@ -82,21 +88,33 @@ public final class Player extends Activity {
         accept(incoming);
     }
 
-    void hideStatus() { status.setVisibility(View.GONE); }
+    private static <T> T initialized(@Nullable T value) {
+        if (value == null) throw new IllegalStateException();
+        return value;
+    }
+
+    private Playback playback() { return initialized(playback); }
+    private TextView status() { return initialized(status); }
+    private TrustStore trust() { return initialized(trust); }
+
+    void hideStatus() { status().setVisibility(View.GONE); }
     void show(int message) {
-        status.setVisibility(View.VISIBLE);
-        status.setText(Strings.text(this, message));
+        status().setVisibility(View.VISIBLE);
+        status().setText(Strings.text(this, message));
     }
 
     private void accept(Intent incoming) {
         if (Intent.ACTION_VIEW.equals(incoming.getAction()) && "content".equals(incoming.getScheme())) {
-            playback.replace(new MovieFile(incoming.getData()));
+            android.net.Uri data = incoming.getData();
+            if (data == null) show(R.string.link_invalid);
+            else playback().replace(new MovieFile(data));
             return;
         }
         if (!REMOTE.equals(incoming.getAction())) return;
         try {
             long now = System.currentTimeMillis();
             String uri = incoming.getDataString();
+            if (uri == null) throw new SecurityException();
             LaunchLink candidate = LaunchLink.inspect(uri,now);
             boolean allowed = android.os.Build.VERSION.SDK_INT < 37 || checkSelfPermission(LAN) == 0;
             switch (access.check(android.os.Build.VERSION.SDK_INT,allowed,
@@ -129,13 +147,14 @@ public final class Player extends Activity {
     }
 
     private void acceptVerified(String uri) {
+        TrustStore trust = trust();
         try {
             LaunchLink link = LaunchLink.parse(uri,System.currentTimeMillis(),trust,true);
             switch (link.action) {
                 case LaunchLink.ENROLL:
-                    pairing = new Enrollment(link, trust);
+                    Enrollment task = new Enrollment(link, trust);
+                    pairing = task;
                     show(R.string.connecting);
-                    Enrollment task = pairing;
                     worker.execute(() -> exchange(task));
                     break;
                 case LaunchLink.CONFIRM:
@@ -143,7 +162,7 @@ public final class Player extends Activity {
                     pairing.confirm(link);
                     break;
                 case LaunchLink.PLAY:
-                    playback.replace(new MovieFile(link,trust.proof(link)));
+                    playback().replace(new MovieFile(link,trust.proof(link)));
                     break;
                 default:
                     throw new SecurityException();
@@ -166,33 +185,34 @@ public final class Player extends Activity {
 
     private void complete(Enrollment task, int result) {
         if (pairing != task || isDestroyed()) return;
-        trust.cancel(task.request);
+        trust().cancel(task.request);
         pairing = null;
         show(result);
     }
 
     @Override protected void onStart() {
         super.onStart();
-        playback.visible(true);
+        playback().visible(true);
     }
 
     @Override protected void onStop() {
-        playback.visible(false);
+        playback().visible(false);
         super.onStop();
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
         if (event.getKeyCode() == KeyEvent.KEYCODE_BACK &&
                 PlaybackControls.platformBack(android.os.Build.VERSION.SDK_INT)) return super.dispatchKeyEvent(event);
-        if (event.getAction() == KeyEvent.ACTION_DOWN && playback.onKey(event.getKeyCode(),event)) return true;
+        if (event.getAction() == KeyEvent.ACTION_DOWN && playback().onKey(event.getKeyCode(),event)) return true;
         return super.dispatchKeyEvent(event);
     }
 
     @Override protected void onDestroy() {
-        if (PlaybackControls.platformBack(android.os.Build.VERSION.SDK_INT))
+        if (back != null)
             getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(back);
-        playback.close();
-        if (pairing != null) trust.cancel(pairing.request);
+        playback().close();
+        Enrollment task = pairing;
+        if (task != null) trust().cancel(task.request);
         worker.shutdownNow();
         super.onDestroy();
     }

@@ -9,6 +9,13 @@ OUT = Path(sys.argv.pop(1)).resolve()
 
 
 class PlayerPackage(unittest.TestCase):
+    def test_analysis_is_compile_only(self) -> None:
+        with zipfile.ZipFile(OUT / "FlowTV.apk") as apk:
+            for name in apk.namelist():
+                self.assertNotIn("checkerframework", name)
+                if name.endswith(".dex"):
+                    self.assertNotIn(b"org/checkerframework/", apk.read(name))
+
     def test_buffering_is_a_compact_overlay(self) -> None:
         layout = "res/layout/buffering.xml"
         with zipfile.ZipFile(OUT / "FlowTV.apk") as apk:

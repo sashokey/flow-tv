@@ -1,5 +1,7 @@
 package local.flowtv.player;
 
+import org.checkerframework.checker.nullness.qual.Nullable;
+
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Base64;
@@ -15,9 +17,9 @@ final class TrustStore {
     }
 
     private final Record record;
-    private LaunchLink pending;
-    private String challenge;
-    private String receiver;
+    private @Nullable LaunchLink pending;
+    private @Nullable String challenge;
+    private @Nullable String receiver;
     private String committed;
 
     TrustStore(Record record) {
@@ -46,8 +48,8 @@ final class TrustStore {
         }
     }
 
-    private boolean matches(LaunchLink reply, long now) {
-        return pending != null && pending.expires > now && challenge.equals(reply.challenge)
+    private static boolean matches(LaunchLink pending, String challenge, LaunchLink reply, long now) {
+        return pending.expires > now && challenge.equals(reply.challenge)
                 && pending.origin().equals(reply.origin()) && pending.session.equals(reply.session)
                 && pending.sender.equals(reply.sender) && pending.recipient.equals(reply.recipient)
                 && pending.certificate.equals(reply.certificate) && !pending.nonce.equals(reply.nonce);
@@ -65,9 +67,12 @@ final class TrustStore {
             return;
         }
         if (link.action == LaunchLink.CONFIRM) {
-            if (!remoteEntry || !matches(link, now) || (!parts[0].isEmpty() && !known)) throw new SecurityException();
+            LaunchLink request = pending;
+            if (!remoteEntry || request == null || challenge == null || receiver == null
+                    || !matches(request, challenge, link, now)
+                    || (!parts[0].isEmpty() && !known)) throw new SecurityException();
             remember(saved, binding + "." + receiver, link, now);
-            cancel(pending);
+            cancel(request);
             return;
         }
         if (link.action != LaunchLink.PLAY || !known) throw new SecurityException();
