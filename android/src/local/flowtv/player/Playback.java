@@ -6,6 +6,7 @@ import android.view.KeyEvent;
 import android.view.Surface;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
+import android.view.View;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
 import java.io.IOException;
@@ -17,6 +18,8 @@ import java.util.concurrent.ScheduledExecutorService;
 final class Playback implements SurfaceHolder.Callback {
     private final Player player;
     private final Overlay overlay;
+    private final View loader;
+    private final Buffering buffering = new Buffering();
     private final PlaybackControls controls = new PlaybackControls();
     private final Lifetime life = new Lifetime();
     private final ExecutorService media = Executors.newSingleThreadExecutor();
@@ -38,6 +41,8 @@ final class Playback implements SurfaceHolder.Callback {
         SurfaceView video = new SurfaceView(player);
         root.addView(video,new FrameLayout.LayoutParams(-1,-1));
         video.getHolder().addCallback(this);
+        loader = player.getLayoutInflater().inflate(R.layout.buffering, root, false);
+        root.addView(loader);
         overlay = new Overlay(root,this::perform);
     }
 
@@ -48,7 +53,7 @@ final class Playback implements SurfaceHolder.Callback {
         paused = false;
         resume = lower = 0;
         life.replace();
-        player.show(R.string.buffering);
+        player.hideStatus();
         start();
     }
 
@@ -57,6 +62,7 @@ final class Playback implements SurfaceHolder.Callback {
         if (id == 0) return;
         key = id;
         Player.select(id);
+        updateLoader(Buffering.State.STARTING);
         player.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         Surface output = surface;
         float refresh = player.getDisplay().getRefreshRate();
@@ -120,6 +126,7 @@ final class Playback implements SurfaceHolder.Callback {
         ui.removeCallbacks(hide);
         ui.removeCallbacks(seek);
         requested = -1;
+        updateLoader(Buffering.State.READY);
         hideControls();
     }
 
@@ -154,14 +161,24 @@ final class Playback implements SurfaceHolder.Callback {
 
     @Override public void surfaceChanged(SurfaceHolder holder,int format,int width,int height) {}
 
+    private void updateLoader(Buffering.State state) {
+        loader.setVisibility(buffering.update(state) ? View.VISIBLE : View.GONE);
+    }
+
+    private Buffering.State playbackState() {
+        if (!Player.started(key)) return Buffering.State.STARTING;
+        if (paused) return Buffering.State.PAUSED;
+        return Player.buffering() ? Buffering.State.STALLED : Buffering.State.READY;
+    }
+
     private void refresh() {
         if (!life.running()) return;
-        if (Player.started(key)) {
+        Buffering.State state = playbackState();
+        if (state != Buffering.State.STARTING) {
             int active = key;
             selected.started(timer,() -> ui.post(() -> finish(active,1)));
         }
-        if (Player.buffering()) player.show(R.string.buffering);
-        else player.hideStatus();
+        updateLoader(state);
         overlay.update(requested >= 0 ? requested : Player.position(),Player.duration(),paused);
         ui.postDelayed(tick,250);
     }
@@ -209,6 +226,7 @@ final class Playback implements SurfaceHolder.Callback {
             case PAUSE:
                 paused = command == PlaybackControls.Command.TOGGLE ? !paused : command == PlaybackControls.Command.PAUSE;
                 Player.pause(paused);
+                if (paused && Player.started(key)) updateLoader(Buffering.State.PAUSED);
                 break;
             case STOP:
                 finish(key,0);

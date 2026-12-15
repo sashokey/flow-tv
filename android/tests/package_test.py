@@ -1,6 +1,7 @@
 from pathlib import Path
 import sys
 import re
+import subprocess
 import unittest
 import zipfile
 
@@ -8,6 +9,18 @@ OUT = Path(sys.argv.pop(1)).resolve()
 
 
 class PlayerPackage(unittest.TestCase):
+    def test_buffering_is_a_compact_overlay(self):
+        layout = "res/layout/buffering.xml"
+        with zipfile.ZipFile(OUT / "FlowTV.apk") as apk:
+            self.assertIn(layout, apk.namelist())
+        xml = subprocess.check_output([OUT / "host/android-37.0/aapt2", "dump", "xmltree",
+                                       OUT / "FlowTV.apk", "--file", layout], text=True)
+        self.assertIn("E: ProgressBar", xml)
+        self.assertNotIn("E: TextView", xml)
+        for dimension in ("layout_width", "layout_height"):
+            self.assertRegex(xml, rf"android:{dimension}\([^)]*\)=[1-9][0-9](?:\.0+)?dp")
+        self.assertIn("android:contentDescription", xml)
+
     def test_mpv_options_registered(self):
         src = Path(__file__).resolve().parents[1] / "native/movie.h"
         header = src.read_text()

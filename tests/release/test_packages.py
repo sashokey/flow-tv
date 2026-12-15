@@ -21,7 +21,7 @@ def execute(*command):
 
 
 def check_version(info):
-    if (info["CFBundleVersion"],info["CFBundleShortVersionString"]) != ("1.5.3","1.5.3"):
+    if (info["CFBundleVersion"],info["CFBundleShortVersionString"]) != ("1.5.4","1.5.4"):
         raise ValueError("version")
 
 
@@ -60,7 +60,7 @@ class Packages(unittest.TestCase):
         self.assertIsNotNone(digest)
         check_identity(digest[1], os.environ["FLOW_ANDROID_SHA256"])
         data = execute("aapt2","dump","badging",APK).decode()
-        self.assertIn("name='local.flowtv.player' versionCode='10103' versionName='1.1.3'",data)
+        self.assertIn("name='local.flowtv.player' versionCode='10104' versionName='1.1.4'",data)
         self.assertNotIn("application-debuggable",data)
         self.assertIn("leanback-launchable-activity:",data)
         with zipfile.ZipFile(APK) as archive:
@@ -72,7 +72,7 @@ class Packages(unittest.TestCase):
         with self.assertRaises(ValueError):
             check_identity("0"*64,"1"*64)
         with self.assertRaises(ValueError):
-            check_version(dict(CFBundleVersion="1.1.1",CFBundleShortVersionString="1.5.3"))
+            check_version(dict(CFBundleVersion="1.1.1",CFBundleShortVersionString="1.5.4"))
 
 
 if __name__ == "__main__":

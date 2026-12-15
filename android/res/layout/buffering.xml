@@ -1,0 +1,12 @@
+<ProgressBar xmlns:android="http://schemas.android.com/apk/res/android"
+    style="?android:attr/progressBarStyleLarge"
+    android:layout_width="56dp"
+    android:layout_height="56dp"
+    android:layout_gravity="center"
+    android:padding="10dp"
+    android:background="@drawable/buffering_background"
+    android:indeterminate="true"
+    android:indeterminateTint="#38F598"
+    android:contentDescription="@string/buffering"
+    android:focusable="false"
+    android:visibility="gone" />

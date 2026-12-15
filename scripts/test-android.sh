@@ -10,8 +10,8 @@ for test in CadenceTest PlaybackTest SurfaceTest; do
     echo "$test passed"
 done
 src=android/src/local/flowtv/player
-javac -cp "$ANDROID_JAR" -d "$temp" "$src"/{PlaybackControls,OverlayLayout,Lifetime,NetworkAccess}.java android/tests/{ControlsTest,OverlayLayoutTest,LifetimeTest,PermissionTest}.java
-for test in ControlsTest OverlayLayoutTest LifetimeTest PermissionTest; do
+javac -cp "$ANDROID_JAR" -d "$temp" "$src"/{PlaybackControls,OverlayLayout,Lifetime,NetworkAccess,Buffering}.java android/tests/{ControlsTest,OverlayLayoutTest,LifetimeTest,PermissionTest,BufferingTest}.java
+for test in ControlsTest OverlayLayoutTest LifetimeTest PermissionTest BufferingTest; do
     java -cp "$temp" "local.flowtv.player.$test"
 done
 bash scripts/test-deps.sh "$out"
