@@ -26,7 +26,9 @@ int main(void) {
         if (arguments.count != 2 && arguments.count != 3) return 1;
         NSImage *icon = [NSWorkspace.sharedWorkspace iconForFile:arguments[1]];
         icon.size = NSMakeSize(512, 512);
-        NSBitmapImageRep *image = [NSBitmapImageRep imageRepWithData:icon.TIFFRepresentation];
+        NSData *data = icon.TIFFRepresentation;
+        if (!data) return 2;
+        NSBitmapImageRep *image = [NSBitmapImageRep imageRepWithData:data];
         if (!image) return 2;
         if (arguments.count == 3) {
             NSData *png = [image representationUsingType:NSBitmapImageFileTypePNG properties:@{}];

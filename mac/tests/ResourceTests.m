@@ -12,7 +12,8 @@ int main(void){
             if(!bundle||!catalog||catalog.count==0)return 1;
             for(NSString *key in catalog){
                 NSString *result=[bundle localizedStringForKey:key value:nil table:nil];
-                if(![result isEqualToString:catalog[key]]||[result isEqualToString:key])return 2;
+                NSString *expected=catalog[key];
+                if(!expected||![result isEqualToString:expected]||[result isEqualToString:key])return 2;
             }
             NSString *format=[bundle localizedStringForKey:@"devices_found" value:nil table:nil];
             NSString *label=[NSString localizedStringWithFormat:format,2];

@@ -82,9 +82,9 @@ class Display {
             stride=size_t(desc.stride)*4;
             rows=desc.height;
             check(rows<=SIZE_MAX/stride,"buffer capacity");
-            auto client=(PFNEGLGETNATIVECLIENTBUFFERANDROIDPROC)eglGetProcAddress("eglGetNativeClientBufferANDROID");
-            auto createImage=(PFNEGLCREATEIMAGEKHRPROC)eglGetProcAddress("eglCreateImageKHR");
-            auto attach=(PFNGLEGLIMAGETARGETTEXTURE2DOESPROC)eglGetProcAddress("glEGLImageTargetTexture2DOES");
+            auto client=reinterpret_cast<PFNEGLGETNATIVECLIENTBUFFERANDROIDPROC>(eglGetProcAddress("eglGetNativeClientBufferANDROID"));
+            auto createImage=reinterpret_cast<PFNEGLCREATEIMAGEKHRPROC>(eglGetProcAddress("eglCreateImageKHR"));
+            auto attach=reinterpret_cast<PFNGLEGLIMAGETARGETTEXTURE2DOESPROC>(eglGetProcAddress("glEGLImageTargetTexture2DOES"));
             check(client&&createImage&&attach,"display");
             image=createImage(display,EGL_NO_CONTEXT,EGL_NATIVE_BUFFER_ANDROID,client(buffer),nullptr);
             check(image,"display");
@@ -94,7 +94,10 @@ class Display {
         }
         void close(EGLDisplay display){
             if(fence)glDeleteSync(fence);
-            if(image)((PFNEGLDESTROYIMAGEKHRPROC)eglGetProcAddress("eglDestroyImageKHR"))(display,image);
+            if(image){
+                auto destroy=reinterpret_cast<PFNEGLDESTROYIMAGEKHRPROC>(eglGetProcAddress("eglDestroyImageKHR"));
+                if(destroy)destroy(display,image);
+            }
             if(buffer)AHardwareBuffer_release(buffer);
         }
         Image copy(Size size){

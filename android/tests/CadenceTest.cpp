@@ -5,7 +5,7 @@
 
 static constexpr Rate screen{60000,1001};
 
-void testCadence() {
+static void testCadence() {
     for(auto fps: {Rate{24000,1001}, Rate{24,1}, Rate{25,1}, Rate{30000,1001}}){
         auto dst=target(fps,screen);
         assert(dst.n==2*fps.n && dst.d==fps.d);
@@ -58,7 +58,7 @@ struct Output {
     void swap(){}
 };
 
-Image image(int index, int luma){
+static Image image(int index, int luma){
     auto frame=std::make_shared<Pixels>(Size{8,8});
     assert(index>=0);
     frame->texture=uint32_t(index);
@@ -67,7 +67,7 @@ Image image(int index, int luma){
     return frame;
 }
 
-void testDrain(int n){
+static void testDrain(int n){
     Output output;
     Queue queue;
     Sequence timeline({24000,1001},queue);
@@ -84,7 +84,7 @@ void testDrain(int n){
     for(int i=0;i<n-1;++i)assert(queue.jobs[size_t(i)]->position()==2*i+1);
 }
 
-void testUniformEveryPair(){
+static void testUniformEveryPair(){
     for(int change:{0,1,255}){
         Output output;
         Queue queue;
@@ -97,7 +97,7 @@ void testUniformEveryPair(){
     }
 }
 
-void testQueuePressure(){
+static void testQueuePressure(){
     Queue queue;
     Output output;
     Sequence timeline({24,1},queue);
@@ -116,7 +116,7 @@ void testQueuePressure(){
     assert(output.order.size()==29);
 }
 
-void testInvalidGraphOutput(){
+static void testInvalidGraphOutput(){
     for(int error:{1,2,3}){
         Queue queue;
         Output output;
@@ -136,7 +136,7 @@ void testInvalidGraphOutput(){
     }
 }
 
-void testSingleMissingMidpoint(){
+static void testSingleMissingMidpoint(){
     Queue queue;
     Output output;
     Sequence timeline({24,1},queue);
@@ -148,7 +148,7 @@ void testSingleMissingMidpoint(){
     assert((output.order==std::vector<int>{0,1,2,4,5,6,7,8}));
 }
 
-void testLateJobDoesNotBlockVideo(){
+static void testLateJobDoesNotBlockVideo(){
     Queue queue;
     Output output;
     Sequence timeline({24,1},queue);
@@ -164,7 +164,7 @@ void testLateJobDoesNotBlockVideo(){
     assert((output.order==std::vector<int>{0,2,3,4}));
 }
 
-void testUnavailableReadback(){
+static void testUnavailableReadback(){
     Queue queue;
     Output output;
     Sequence timeline({24,1},queue);
@@ -179,7 +179,7 @@ void testUnavailableReadback(){
     assert((output.order==std::vector<int>{0,2,4,5,6,7,8}));
 }
 
-void testPausedSeekAndNewGeneration(){
+static void testPausedSeekAndNewGeneration(){
     Output output;
     for(int batch:{0,1}){
         Queue queue;
@@ -195,7 +195,7 @@ void testPausedSeekAndNewGeneration(){
     }
     assert((output.order==std::vector<int>{0,1,2,3,4,40,41,42,43,44}));
 }
-void testSourceTimedPairs(){
+static void testSourceTimedPairs(){
     Queue queue;
     Output output;
     Sequence timeline({25,1},queue);
@@ -226,7 +226,7 @@ void testSourceTimedPairs(){
     assert(queue.jobs.size()==points.size()-1);
 }
 
-void testRoundingPreservesOrder(){
+static void testRoundingPreservesOrder(){
     Queue queue;
     Output output;
     Sequence timeline({25,1},queue);
@@ -248,7 +248,7 @@ void testRoundingPreservesOrder(){
     assert(output.order.size()==points.size()*2-1);
 }
 
-void testRoundedConstantRate(){
+static void testRoundedConstantRate(){
     Queue queue;
     Output output;
     Rate rate{24000,1001};
@@ -267,7 +267,7 @@ void testRoundedConstantRate(){
     }
 }
 
-bool validPixelStorage(){
+static bool validPixelStorage(){
     Pixels image({8,4});
     assert(image.data.size()==48);
     assert(image.plane(0).data()==image.data.data());
@@ -282,7 +282,7 @@ bool validPixelStorage(){
     return true;
 }
 
-bool validWarpInput(){
+static bool validWarpInput(){
     Warp warp;
     GpuParams params{};
     params.pel=2;

@@ -83,6 +83,12 @@ if __name__ == "__main__":
     elif sys.argv[2:] == ["native"]:
         script = "scripts/native-warnings.sh"
         check(ROOT / script, LOCK["patchTools"][script])
+    elif sys.argv[2:] == ["jni"]:
+        header = output / "local_flowtv_player_Player.h"
+        check(header, LOCK["jni"])
+        if set(output.iterdir()) != {header}:
+            raise ValueError("unexpected JNI headers")
+        print(header)
     elif sys.argv[2:] == ["go"]:
         verify_go(output)
     elif sys.argv[2:] == ["java"]:

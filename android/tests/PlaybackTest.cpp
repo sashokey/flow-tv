@@ -1,7 +1,7 @@
 #include <cassert>
 #include "../native/playback.h"
 
-void testWindow(){
+static void testWindow(){
     Timeline film(0,0);
     assert(film.clamp(0)==0);
     film.duration(100000000);
@@ -14,7 +14,7 @@ void testWindow(){
     assert(excerpt.contains(4000000));
 }
 
-void testSeekDiscontinuity(){
+static void testSeekDiscontinuity(){
     Timeline state(4000000,28000000);
     auto previous=state.generation();
     assert(state.accept(previous,4000000));
@@ -41,7 +41,7 @@ void testSeekDiscontinuity(){
     assert(state.accept(state.generation(),18001000));
 }
 
-void testReplaceWhileQueued(){
+static void testReplaceWhileQueued(){
     Timeline state(0,0);
     auto first=state.generation();
     assert(state.accept(first,1));
@@ -53,7 +53,7 @@ void testReplaceWhileQueued(){
     assert(!state.accept(state.generation(),10041000));
 }
 
-void testSurfaceRecreated(){
+static void testSurfaceRecreated(){
     Timeline state(0,0);
     state.duration(90000000);
     state.update(30200000);
@@ -64,7 +64,7 @@ void testSurfaceRecreated(){
     assert(state.accept(state.generation(),30242000));
 }
 
-void testPauseAtEof(){
+static void testPauseAtEof(){
     Timeline state(0,25000000);
     state.update(24900000);
     state.setPaused(true);
@@ -79,7 +79,7 @@ void testPauseAtEof(){
     assert(state.position()==1040000);
 }
 
-void testIrregularTimestamps(){
+static void testIrregularTimestamps(){
     Timeline run(0,0);
     run.cadence(41708333);
     for(auto time : {0, 42000, 63000, 84000, 105000, 167600, 251000, 292700}){
@@ -93,7 +93,7 @@ void testIrregularTimestamps(){
     assert(run.accept(run.generation(),10002000));
 }
 
-void testSeekInsideLongFrame(){
+static void testSeekInsideLongFrame(){
     Timeline run(0,0);
     run.cadence(40000000);
     assert(run.accept(1,0));
@@ -107,7 +107,7 @@ void testSeekInsideLongFrame(){
     assert(run.accept(current,160000));
 }
 
-void testSeekQueue(){
+static void testSeekQueue(){
     Timeline run(0,0);
     run.request(10000000);
     assert(!run.takeRequest(false));
@@ -128,7 +128,7 @@ void testSeekQueue(){
     assert(latest && *latest==20000000);
     assert(!run.takeRequest(true));
 }
-void testCombinedPause(){
+static void testCombinedPause(){
     OutputClock clock;
     assert(clock.transition(false,true,100)==0);
     assert(clock.transition(true,true,3000000100)==0);
@@ -138,7 +138,7 @@ void testCombinedPause(){
     assert(!clock.stopped());
     assert(clock.transition(false,false,6000000100)==0);
 }
-void testDecoderPriority(){
+static void testDecoderPriority(){
     int pending=1,acquired=0,presented=0;
     bool capacity=true;
     auto queued=[&]{return pending>0&&capacity;};
@@ -161,7 +161,7 @@ void testDecoderPriority(){
     assert(acquired==2 && presented==2);
 }
 
-void testResumeAtVisiblePosition(){
+static void testResumeAtVisiblePosition(){
     Timeline run(4000000,28000000);
     run.cadence(41708333);
     assert(run.accept(1,11000000));
@@ -187,7 +187,7 @@ void testResumeAtVisiblePosition(){
     assert(!run.takeRequest(true));
     assert(run.position()==20521000);
 }
-void testLateSeekRecovery(){
+static void testLateSeekRecovery(){
     Timeline state(0,0);
     state.duration(60000000);
     state.cadence(40000000);
@@ -219,7 +219,7 @@ void testLateSeekRecovery(){
     assert(state.takeRequest(true)==20000000);
 }
 
-void testInterruptedPlayback(){
+static void testInterruptedPlayback(){
     Timeline film(0,0);
     assert(!film.prematureEnd());
     film.duration(100000000);

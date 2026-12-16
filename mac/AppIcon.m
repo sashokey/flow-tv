@@ -74,7 +74,8 @@ int main(void) {
                 NSString *name = [NSString stringWithFormat:@"icon_%@x%@%@.png",
                                   size, size, scale == 2 ? @"@2x" : @""];
                 NSData *png = render(size.integerValue * scale);
-                if (![png writeToURL:[folder URLByAppendingPathComponent:name] atomically:YES]) return 2;
+                NSURL *destination = [folder URLByAppendingPathComponent:name];
+                if (!destination || ![png writeToURL:destination atomically:YES]) return 2;
             }
         }
         return 0;

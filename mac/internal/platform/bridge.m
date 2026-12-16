@@ -2,18 +2,25 @@
 #include <arpa/inet.h>
 #include "bridge.h"
 
+static NSString *localizedFormat(const char *key) {
+    NSString *name = @(key);
+    if (!name) return nil;
+    NSString *format = [NSBundle.mainBundle localizedStringForKey:name value:@"" table:nil];
+    return [format isEqualToString:name] ? nil : format;
+}
+
 char *translateString(const char *key, const char *argument) {
     @autoreleasepool {
-        NSString *format = [NSBundle.mainBundle localizedStringForKey:@(key) value:@"" table:nil];
-        if ([format isEqualToString:@(key)]) return NULL;
+        NSString *format = localizedFormat(key);
+        if (!format) return NULL;
         return strdup([NSString localizedStringWithFormat:format, @(argument)].UTF8String);
     }
 }
 
 char *translateCount(const char *key, int count) {
     @autoreleasepool {
-        NSString *format = [NSBundle.mainBundle localizedStringForKey:@(key) value:@"" table:nil];
-        if ([format isEqualToString:@(key)]) return NULL;
+        NSString *format = localizedFormat(key);
+        if (!format) return NULL;
         return strdup([NSString localizedStringWithFormat:format, count].UTF8String);
     }
 }
@@ -37,7 +44,9 @@ char *translateCount(const char *key, int count) {
         const struct sockaddr_in *v4 = address.bytes;
         char ip[INET_ADDRSTRLEN];
         if (v4->sin_family != AF_INET || !inet_ntop(AF_INET, &v4->sin_addr, ip, sizeof(ip))) continue;
-        [self.results addObject:@{@"Name":service.name, @"Address":@(ip), @"Port":@(service.port)}];
+        NSString *host = @(ip);
+        if (!host) continue;
+        [self.results addObject:@{@"Name":service.name, @"Address":host, @"Port":@(service.port)}];
     }
 }
 @end

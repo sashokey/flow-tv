@@ -9,7 +9,7 @@ trap 'rm -rf "$temp"' EXIT
 bash scripts/python-check.sh "${out}"
 bash scripts/test-launch.sh "${out}"
 for test in CadenceTest PlaybackTest SurfaceTest; do
-    compile_native clang++ -std=c++20 -Wformat-nonliteral "android/tests/${test}.cpp" -o "${temp}/${test}"
+    compile_cpp clang++ "android/tests/${test}.cpp" -o "${temp}/${test}"
     "${temp}/${test}"
     echo "${test} passed"
 done

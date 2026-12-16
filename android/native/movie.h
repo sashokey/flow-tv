@@ -114,7 +114,19 @@ public:
                     return false;
                 }
                 case MPV_EVENT_SHUTDOWN:throw std::runtime_error("mpv_shutdown");
-                default:break;
+                case MPV_EVENT_LOG_MESSAGE:
+                case MPV_EVENT_GET_PROPERTY_REPLY:
+                case MPV_EVENT_SET_PROPERTY_REPLY:
+                case MPV_EVENT_COMMAND_REPLY:
+                case MPV_EVENT_START_FILE:
+                case MPV_EVENT_IDLE:
+                case MPV_EVENT_TICK:
+                case MPV_EVENT_CLIENT_MESSAGE:
+                case MPV_EVENT_VIDEO_RECONFIG:
+                case MPV_EVENT_AUDIO_RECONFIG:
+                case MPV_EVENT_QUEUE_OVERFLOW:
+                case MPV_EVENT_HOOK:
+                    break;
             }
         }
     }

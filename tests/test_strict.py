@@ -103,6 +103,7 @@ int narrow(long long x) { return x; }
 int *misaligned(char *p) { return (int *)p; }
 int overflow(void) { int values[2] = {0, 0}; return values[2]; }
 int unchecked(int *p) { return p[2]; }
+int stack(int n) { int values[n]; return sizeof(values) > 0; }
 """
         with source.open("a") as stream:
             stream.write(probes)
@@ -115,8 +116,17 @@ int unchecked(int *p) { return p[2]; }
                 "test", compiler, path))
         for result in results:
             self.assertNotEqual(result.returncode, 0)
-            for warning in ("-Wshorten-64-to-32", "-Wcast-align", "-Warray-bounds", "-Wunsafe-buffer-usage"):
+            for warning in ("-Wshorten-64-to-32", "-Wcast-align", "-Warray-bounds", "-Wunsafe-buffer-usage", "-Wvla"):
                 self.assertIn(warning, result.stderr)
+
+    def test_jni_header_required(self) -> None:
+        directory = self.base / "jni"
+        directory.mkdir()
+        header = directory / "local_flowtv_player_Player.h"
+        header.write_text("invalid declaration")
+        result = self.execute(sys.executable, "-B", "scripts/quality.py", directory, "jni")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(header.name, result.stderr)
 
     def test_native_flags_required(self) -> None:
         script = self.project / "scripts/native-warnings.sh"

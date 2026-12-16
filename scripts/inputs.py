@@ -40,6 +40,7 @@ class Lock(TypedDict):
     toolHashes: dict[str, str]
     hostFiles: dict[str, str]
     javaFiles: dict[str, str]
+    jni: str
     unsafeReviews: dict[str, dict[str, str]]
     analyzers: dict[str, str]
     goChecks: dict[str, str]
@@ -88,7 +89,7 @@ def parse_lock(data: bytes) -> Lock:
         toolHashes=strings(raw["toolHashes"]), tools=strings(raw["tools"]),
         resolved_patches=strings(raw["resolved_patches"]), analyzers=strings(raw["analyzers"]),
         unsafeReviews={k: strings(v) for k, v in record(raw["unsafeReviews"]).items()},
-        hostFiles=strings(raw["hostFiles"]), javaFiles=strings(raw["javaFiles"]),
+        hostFiles=strings(raw["hostFiles"]), javaFiles=strings(raw["javaFiles"]), jni=text(raw["jni"]),
         goChecks=strings(raw["goChecks"]),
     )
     if "archive" in raw:

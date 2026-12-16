@@ -58,9 +58,13 @@ int main(void) {
         NSCAssert([selectedMovie(@[movie]) isEqual:movie], @"testOneLocalMovie");
         NSCAssert(!selectedMovie(@[]), @"testEmpty");
         NSCAssert(!selectedMovie(@[movie, movie]), @"testMultiple");
-        NSCAssert(!selectedMovie(@[[movie URLByAppendingPathExtension:@"missing"]]), @"testMissing");
-        NSCAssert(!selectedMovie(@[movie.URLByDeletingLastPathComponent]), @"testFolder");
-        NSCAssert(!selectedMovie(@[[NSURL URLWithString:@"https://invalid.invalid/test.mkv"]]), @"testRemote");
+        NSURL *missing = [movie URLByAppendingPathExtension:@"missing"];
+        NSURL *folder = movie.URLByDeletingLastPathComponent;
+        NSURL *remote = [NSURL URLWithString:@"https://invalid.invalid/test.mkv"];
+        if (!missing || !folder || !remote) return 1;
+        NSCAssert(!selectedMovie(@[missing]), @"testMissing");
+        NSCAssert(!selectedMovie(@[folder]), @"testFolder");
+        NSCAssert(!selectedMovie(@[remote]), @"testRemote");
         NSCAssert(!selectedMovie(@[NSNull.null]), @"testInvalidProvider");
         return testProviderCallbacks(movie);
     }
