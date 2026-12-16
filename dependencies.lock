@@ -204,9 +204,9 @@
       "sha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8"
     },
     "shellcheck": {
-      "file": "shellcheck-v0.11.0.darwin.aarch64.tar.xz",
-      "url": "https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.darwin.aarch64.tar.xz",
-      "sha256": "56affdd8de5527894dca6dc3d7e0a99a873b0f004d7aabc30ae407d3f48b0a79"
+      "file": "shellcheck-v0.12.0.darwin.aarch64.tar.xz",
+      "url": "https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.darwin.aarch64.tar.xz",
+      "sha256": "4ea9ce683eb2a3350fb87940161b0c2c15e5d98dff3f410860401c9c9664c11a"
     },
     "clippy": {
       "file": "clippy-1.100.1-aarch64-apple-darwin.tar.xz",
@@ -334,34 +334,34 @@
     "patches/gles.rs.sed": "533f41ac6267a8cc54a49f4dc2d049fdc2c1090f16bd8ce922d38236146a325e",
     "patches/lib.rs.sed": "a95f270b1f407136235072d28e0c61128bd46497e782c575bcec485c2a9259e6",
     "patches/reference.rs.sed": "1c7edf67fa075aa7a750a4205c0477620a084b2ddfd08bad358bfe102e50b953",
-    "scripts/link-player.sh": "033b3f14b5ca7b40ae1604d517441a2a4cdf15f7ff6a812f1c1e27dcfd923e30",
+    "scripts/link-player.sh": "0dbcee04dfb3f7375dfe35f5daaa90f35599121adc8448648a73489704802ca5",
     "scripts/patch_project.py": "5a2766817f8274bc15a72444135221f7f6692df403003235106c82dd4e1d68b9",
-    "scripts/transform.sh": "f905edb5c38585c9e11b3b3d1331f25251aa23c5133d713e4993c811610edf6a",
+    "scripts/transform.sh": "475826f346bbb2a6d3ddf3f0cbe050af22057c93ea11ebbeb9b7cc3a87459c72",
     "scripts/verify-engine.py": "95ec81e27415664017423620db019c11b55fc729a272d26080bb515d18a15f72",
     "scripts/rust_checks.py": "eef36fec3333445371836252fe541e0bfdb6f690ca4c024562d9de0da7c64c69",
     "scripts/shaders.py": "fbc53cfe2442f22c73780489261ae7f733aaae7adc37ee6454c9932d5831d6e3",
     "scripts/inputs.py": "67569e85e48bce6f30693d69b66a1817fb203e6b8a312c2bcb76b02a8e1dd5a1",
-    "scripts/build-engine.sh": "ab0195b0a1debd3d800bde9bd1580755f001107ab795038e0e62c364b2d80f2d",
+    "scripts/build-engine.sh": "61f4252f54520db2915453c900d48bb9784f5cbdf57632ad34154a7ecc10555f",
     "scripts/quality.py": "228be0202a4d192926bd1304a7f8ed451ad725d267792452626ad4acb37bfc87",
-    "scripts/java-check.sh": "3024d1b6ba9ac37f98d6ab6656f7f6111e3f9b02b30fbaa58dfd586cae9db1d1",
+    "scripts/java-check.sh": "f7a77e02fd2473ff90379d920cfbddf6f36f0b1f1f5d4fe7713f18787fd7860f",
     "scripts/android.astub": "fabeb3dce3673eb24dee6ce6be5a80120671450ba0757a18dee254938dda5d86",
-    "scripts/native-warnings.sh": "0e92b5db9af44f2e33c87415218fd5a32ca20bf156b20e62a7041b67787c272b",
-    "scripts/check-rust.sh": "102c89d0c40c036610fe02c669ab207d176cea211266307e805b2a3dbeebd742",
-    "scripts/python_policy.py": "d1422007317083a0fd847f72cfbc5f7be0039a844d6dc2ff56592c995dab25e1",
-    "scripts/python-check.sh": "fa916f54cdfa5bf1f893b2a196fc0bb7b80a37da94cd0f3e2f85ebf5cefc3c7f",
+    "scripts/native-warnings.sh": "38d2c1e749dd3815e6fee77c1fb79380bc0807016853d4a2d7308bd448e839a6",
+    "scripts/check-rust.sh": "125a87025b21ba67d6d5ae1e9b0d7fd12ceacc004842432ffdac38dee6e63ef3",
+    "scripts/python_policy.py": "4bdfa521ac05bb9171dc5468e6a4eb94497b3ce2f72412a9da430dab84186ea7",
+    "scripts/python-check.sh": "e884500124bc7bb3735957578b5886c126a21e179cf47f06cd1307d4b8b5c179",
     "scripts/validation.py": "2798342f46c9dc036a16bbd7d05cbb8ebc6aba74a1591328b5fc58824bd703d5",
-    "scripts/lint.sh": "8abb372b90325228e70b85b4e59694bbcde9051b838b3040bf6f0d1ce4d48f60",
+    "scripts/lint.sh": "6e512f017a8496fd3c06871c733f53ef8dcf17921f14462e7a8ab4329f49c816",
     "scripts/host_tools.py": "2c7a0c636e924c9f59cec6271a5477965429441ddaaf3b5041523ec850a2d748",
-    "scripts/check.sh": "88ef782283ee586f77e761bc51c5830f5ecc377ebc2182a52f12615ebcff48cd",
-    "scripts/build-android.sh": "0689cfb5dcee7427c366761cead9adb6491a219b1cd799d1fe603a03a886665e",
-    "scripts/build-mac.sh": "9b474572afe50a8b98528ec2e4785666da13f53c0526aca0a078bb8f9cb4900f",
-    "scripts/test-mac.sh": "9b69b692e8beda07d1b79530efe3e4ab08b31626b7f7ba35edfee4908c398f16",
-    "scripts/test-android.sh": "daa1011578dd0aae91c4860346cd6438e23c8d4e8444c5f48f4fec9ee8d34b94",
-    "scripts/test-launch.sh": "f15d5c9ed9432a50095327c8667ffe5d4b2f87de0aa206dd8b598c33acd679c8",
-    "scripts/test-deps.sh": "3cc3079b1ae25c2aa78eed4f1e3c4b399e385b7a43e1c69402be266d5a9a266b",
-    "scripts/cgo-clang.sh": "ab37ea75812561c75ee2e01bb45e147e7fe36735e4d4d13f4371c19061735bca",
-    "scripts/mac-env.sh": "64807581a970028db5596effc45fcfddf9dceee589061fc37da14066d39e1215",
-    "scripts/verify-packages.sh": "5c4f5d7f071cabe86d9eadf88ea22ab233214f9c5c9b163795f505d284b6365d"
+    "scripts/check.sh": "155e334fff8596762b900d3327a8d262e4837fb8c182acc9c4366526a950b158",
+    "scripts/build-android.sh": "4fdae485814a569029fc7c57372a8c36e09c3568972ac6950545235eb4212313",
+    "scripts/build-mac.sh": "ed67e8862598ee90ce94574702612c15ddb4bcd1594239e3c5bc2a59ac622168",
+    "scripts/test-mac.sh": "3a05e7cd5b76d5c8f844eceb0b1410204ff9226d47e9ba39256b82e2f60a4287",
+    "scripts/test-android.sh": "3168f3013b1fe8496f978d274a7f19c2d0894ea7b06f73418e5860a8b64b6a32",
+    "scripts/test-launch.sh": "0e4646bd94631417739c105c0579ee623cd4690b431d1bc6a1ba9d5f0115af11",
+    "scripts/test-deps.sh": "fe39ebb04ad156f6e887de657a32f7beca2aef165a2b54da70b11b6e3b54237e",
+    "scripts/cgo-clang.sh": "4dc1d331102b582101868b02a085462e5648341cc0c143393ca7811acec2dcd3",
+    "scripts/mac-env.sh": "d1119e4c99742c6ed97f3a1688f53fc534968149565d20e05b32dc85863a53d3",
+    "scripts/verify-packages.sh": "350621603046ca3936c847b22b42261ce9ec325d58f9d3b1fcdc87b4264836b2"
   },
   "release": {
     "render/flow_shader.h": "25c32dedc3355aebd4f6c78243d2a131f4c518df25bc2711fdc127b8f4057471"
@@ -395,7 +395,7 @@
     "python": "3.15.3",
     "rust": "1.100.1",
     "xcode": "27.3",
-    "shellcheck": "0.11.0",
+    "shellcheck": "0.12.0",
     "glslang": "16.7.0",
     "staticcheck": "2026.2.2",
     "mypy": "2.4.1",
@@ -409,7 +409,7 @@
     "reference.rs": "1c7edf67fa075aa7a750a4205c0477620a084b2ddfd08bad358bfe102e50b953"
   },
   "analyzers": {
-    "shellcheck": "61c17246d69f012cd458ae82f244c46023dac75d1b69733ca1cc7d28fb270fd7",
+    "shellcheck": "ef0bab89fa35e41211ebbca73777ccfec91031cd117dab0b3749d0bef922d034",
     "staticcheck": "de96a75c05f1074441ebb67cc9776ed21cf0b82f51801d04b003a949eb43d046",
     "glslang": "82d11011f03358178e084e71dee0868841945e93ed1bf18eb1210a3036ade04d",
     "cargo-clippy": "89f22e83b7530e161335f56c324c58f923a94cec3bda4b55526bb8d1a4ccd104",
@@ -447,7 +447,7 @@
   },
   "goChecks": {
     "scripts/golangci.yml": "9f5dbba33754c11d96771a33f5adf291e36f0300354de647310887129990de7e",
-    "scripts/go-check.sh": "def51830e1f4cdd84ec938b535b5f327ef85a65ef1cfcc204104e3882b6c09ef",
+    "scripts/go-check.sh": "c18391d89c8e3cf677dc627e998ba5ebb7738bd78b3a083962ef0a595947b61c",
     "mac/cmd/checktypes/main.go": "2107be9c1ddfbf0222f5007581db7b9f1de2467d00961db6e22d88001f912961",
     "mac/cmd/checktypes/inferred.go": "2922160fef248fdf7027a3768bccbd6d8e8d247cee899e5c5e47c137f3c8e3f1"
   }

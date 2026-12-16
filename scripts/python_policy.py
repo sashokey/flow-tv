@@ -78,7 +78,7 @@ def analyze(out: Path, flags: list[str]) -> None:
     files = sorted(path for path in Path().rglob("*") if ".git" not in path.parts and path.is_file())
     shell = [path for path in files if path.suffix == ".sh"]
     python = [path for path in files if path.suffix in {".py", ".pyi"}]
-    subprocess.run([out / "tools/bin/shellcheck", "--norc", "-s", "bash", "-S", "warning",
+    subprocess.run([out / "tools/bin/shellcheck", "--norc", "-s", "bash", "-S", "style", "-o", "all",
                     "-x", "-P", "scripts", "--", *shell], check=True)
     for path in shell:
         if re.search(r"\bpython(?:3(?:\.\d+)?)?\s+[^\n]*?(?:-c\b|<<)", path.read_text()):

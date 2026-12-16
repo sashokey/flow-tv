@@ -357,6 +357,14 @@ class NullProbe {
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("SC2034", result.stdout + result.stderr)
 
+    def test_optional_shell_rules(self) -> None:
+        probe = self.project / "tests/probe.sh"
+        probe.write_text('set -euo pipefail\necho "$UNSET_PROBE"\n')
+        result = self.execute("bash", "scripts/lint.sh", OUT)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("SC2154", result.stdout + result.stderr)
+        self.assertIn("SC2250", result.stdout + result.stderr)
+
     def test_static_analysis(self) -> None:
         sentinel = self.project / "tests/locales/test_stop.py"
         sentinel.write_text('raise RuntimeError("reached tests")\n')
