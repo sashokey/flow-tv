@@ -108,8 +108,8 @@ void testQueuePressure(){
     assert(timeline.next()==before+9000000000);
     timeline.show(output,before);
     assert(output.order.empty());
-    timeline.show(output,INT64_MAX);
-    timeline.show(output,INT64_MAX);
+    timeline.show(output,timeline.next());
+    timeline.show(output,timeline.next());
     assert(output.order.size()==1);
     queue.complete();
     while(timeline.backlog())timeline.show(output,INT64_MAX);
@@ -129,10 +129,54 @@ void testInvalidGraphOutput(){
         if(error==2)job.warp.algorithm=13;
         if(error==3)job.warp.phase=127;
         timeline.show(output,INT64_MAX);
-        bool failed=false;
-        try{timeline.show(output,INT64_MAX);}catch(const std::exception&){failed=true;}
-        assert(failed && output.order.size()==1);
+        timeline.show(output,timeline.next());
+        while(timeline.backlog())timeline.show(output,INT64_MAX);
+        assert((output.order==std::vector<int>{0,2}));
+        assert(timeline.visible()==image(1,10)->pts);
     }
+}
+
+void testSingleMissingMidpoint(){
+    Queue queue;
+    Output output;
+    Sequence timeline({24,1},queue);
+    for(int i=0;i<5;++i)timeline.add(image(i,0),stamp(i,{24,1}));
+    timeline.finish({},stamp(5,{24,1}));
+    queue.complete();
+    queue.jobs.at(1)->result=-1;
+    while(timeline.backlog())timeline.show(output,timeline.next());
+    assert((output.order==std::vector<int>{0,1,2,4,5,6,7,8}));
+}
+
+void testLateJobDoesNotBlockVideo(){
+    Queue queue;
+    Output output;
+    Sequence timeline({24,1},queue);
+    timeline.add(image(0,0),1);
+    timeline.add(image(1,1),2);
+    timeline.finish(image(2,2),3);
+    assert(timeline.show(output,timeline.next()));
+    assert(!timeline.show(output,timeline.next()));
+    timeline.show(output,timeline.next()+50000000);
+    assert(timeline.backlog()==2);
+    queue.complete();
+    while(timeline.backlog())timeline.show(output,timeline.next());
+    assert((output.order==std::vector<int>{0,2,3,4}));
+}
+
+void testUnavailableReadback(){
+    Queue queue;
+    Output output;
+    Sequence timeline({24,1},queue);
+    for(int i=0;i<5;++i){
+        auto item=image(i,0);
+        if(i==1)item->data.clear();
+        timeline.add(item,stamp(i,{24,1}));
+    }
+    timeline.finish({},200000000);
+    queue.complete();
+    while(timeline.backlog())timeline.show(output,timeline.next());
+    assert((output.order==std::vector<int>{0,2,4,5,6,7,8}));
 }
 
 void testPausedSeekAndNewGeneration(){
@@ -270,5 +314,8 @@ int main(){
     for(int count:{0,1,2,3,605})testDrain(count);
     testUniformEveryPair();
     testQueuePressure();
+    testLateJobDoesNotBlockVideo();
+    testUnavailableReadback();
     testInvalidGraphOutput();
+    testSingleMissingMidpoint();
 }

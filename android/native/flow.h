@@ -96,7 +96,10 @@ public:
     }
     void submit(Job job){
         std::lock_guard lock(guard);
-        if(stopping||waiting.size()>=queueDepth+5)throw std::runtime_error("capacity");
+            if(stopping||waiting.size()>=queueDepth+5){
+                job->ready.store(true);
+                return;
+            }
         waiting.push_back(std::move(job));
         wake.notify_one();
     }

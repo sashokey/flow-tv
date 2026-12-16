@@ -99,8 +99,9 @@ class Display {
         }
         Image copy(Size size){
             GLenum done=glClientWaitSync(fence,GL_SYNC_FLUSH_COMMANDS_BIT,250000000);
-            check(done==GL_ALREADY_SIGNALED||done==GL_CONDITION_SATISFIED,"display");
             glDeleteSync(fence);fence=nullptr;
+            if(done==GL_TIMEOUT_EXPIRED)return std::make_shared<Pixels>(Size{});
+            check(done==GL_ALREADY_SIGNALED||done==GL_CONDITION_SATISFIED,"display");
             auto im=std::make_shared<Pixels>(size);
             const size_t width=size_t(size.w),height=size_t(size.h)*3/2;
             check(width<=stride&&height<=rows,"buffer dimensions");

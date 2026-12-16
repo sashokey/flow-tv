@@ -74,7 +74,13 @@ template<class Worker> class Sequence {
 
     void send(const Image& next){
         if(!deferred)return;
-        deferred->after=next;
+        if(deferred->source[0]->data.empty()||deferred->source[1]->data.empty()){
+            deferred->ready.store(true);
+            deferred.reset();
+            return;
+        }
+        if(deferred->before->data.empty())deferred->before=deferred->source[0];
+        deferred->after=next->data.empty()?deferred->source[1]:next;
         engine.submit(std::move(deferred));
     }
 public:
@@ -137,8 +143,13 @@ public:
         if(pairs.empty()||time<next())return false;
         auto& pair=*pairs.front();
         if(midpoint){
-            if(!pair.ready.load())return false;
-            if((pair.result!=1&&pair.result!=2)||!pair.warp.usable())throw std::runtime_error("graph");
+            const bool ready=pair.ready.load();
+            if(!ready && (pairs.size()<2 || time<pairs[1]->due-submissionLead))return false;
+            if(!ready||(pair.result!=1&&pair.result!=2)||!pair.warp.usable()){
+                midpoint=false;
+                pairs.pop_front();
+                return false;
+            }
             view.render(pair.source,pair.warp);
             visiblePosition=std::midpoint(pair.source[0]->pts,pair.source[1]->pts);
         }else{
