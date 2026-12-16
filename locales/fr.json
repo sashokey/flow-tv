@@ -1,5 +1,13 @@
 {
   "app_name": "Flow TV",
+  "finding_tv": "Recherche du téléviseur…",
+  "connecting_tv": "Connexion au téléviseur…",
+  "preparing_video": "Préparation de la vidéo…",
+  "opening_player": "Ouverture du lecteur sur le téléviseur…",
+  "tv_connected": "TV connectée. En attente de la demande…",
+  "sending_video": "Envoi de la vidéo au téléviseur…",
+  "waiting_frame": "En attente de la première image…",
+  "waiting_progress": "Aucune activité récente",
   "pair_required": "Flow TV n’a pas pu vérifier l’identité du téléviseur. Jumelez-le à nouveau avec le code affiché à l’écran.",
   "connection_failed": "Impossible de se connecter au téléviseur. Vérifiez la connexion réseau et réessayez.",
   "remote_failed": "Le téléviseur a répondu, mais la connexion de la télécommande a échoué.",

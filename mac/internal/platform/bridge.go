@@ -64,6 +64,7 @@ func Discover(ctx context.Context) ([]remote.TV, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	Progress(ctx, "finding_tv", 0)
 	data := takeString(C.browseTelevisions())
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -86,5 +87,6 @@ func Discover(ctx context.Context) ([]remote.TV, error) {
 	if len(found) == 0 {
 		return nil, remote.ErrUnavailable
 	}
+	Progress(ctx, "connecting_tv", 0)
 	return found, nil
 }

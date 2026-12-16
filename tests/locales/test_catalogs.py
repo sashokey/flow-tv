@@ -75,3 +75,9 @@ class Catalogs(unittest.TestCase):
                 self.assertNotEqual(catalog[kind], catalog["no_tv"])
                 self.assertNotEqual(catalog[kind], catalog["pair_failed"])
             self.assertNotEqual(catalog["pair_required"], catalog["connection_failed"])
+
+    def test_video_startup(self) -> None:
+        for catalog in self.catalogs.values():
+            phases = ("finding_tv", "connecting_tv", "preparing_video", "opening_player",
+                      "tv_connected", "sending_video", "waiting_frame", "waiting_progress")
+            self.assertEqual(len({str(catalog[key]) for key in phases if key in catalog}), len(phases))

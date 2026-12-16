@@ -21,16 +21,18 @@ import (
 )
 
 type Session struct {
-	host     *endpoint
-	source   *original
-	link     *url.URL
-	resource string
-	once     sync.Once
-	closeErr error
-	lease    atomic.Int64
-	closed   chan struct{}
-	opened   chan struct{}
-	observed sync.Once
+	host      *endpoint
+	source    *original
+	link      *url.URL
+	resource  string
+	once      sync.Once
+	closeErr  error
+	lease     atomic.Int64
+	closed    chan struct{}
+	opened    chan struct{}
+	observed  sync.Once
+	requested atomic.Bool
+	sent      atomic.Int64
 }
 
 func Start(ctx context.Context, file *os.File, control *remote.Control, key crypto.Signer, initial os.FileInfo) (*Session, error) {
@@ -96,6 +98,7 @@ func (s *Session) Link() *url.URL {
 func (s *Session) base() string            { return "https://" + s.host.listener.Addr().String() + s.host.path() }
 func (s *Session) Opened() <-chan struct{} { return s.opened }
 func (s *Session) Done() <-chan struct{}   { return s.closed }
+func (s *Session) Startup() (bool, int64)  { return s.requested.Load(), s.sent.Load() }
 func (s *Session) Close() error {
 	s.shutdown(nil)
 	return s.closeErr
@@ -161,6 +164,7 @@ func (s *Session) handle(w http.ResponseWriter, r *http.Request) {
 		if n, err := w.Write(meta); err != nil || n != len(meta) {
 			return
 		}
+		s.requested.Store(true)
 	case s.resource + "/started":
 		if r.Method != "POST" || r.ContentLength != 0 {
 			w.WriteHeader(http.StatusBadRequest)
@@ -189,6 +193,26 @@ func (s *Session) handle(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
 	}
 }
+
+type startupWriter struct {
+	http.ResponseWriter
+	sent    *atomic.Int64
+	partial bool
+}
+
+func (w *startupWriter) WriteHeader(status int) {
+	w.partial = status == http.StatusPartialContent
+	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *startupWriter) Write(data []byte) (int, error) {
+	n, err := w.ResponseWriter.Write(data)
+	if w.partial {
+		w.sent.Add(int64(n))
+	}
+	return n, err
+}
+
 func (s *Session) rangeRead(w http.ResponseWriter, r *http.Request) {
 	o := s.source
 	if r.Method != "GET" || r.Header.Get("If-Match") != o.etag() {
@@ -203,6 +227,11 @@ func (s *Session) rangeRead(w http.ResponseWriter, r *http.Request) {
 	s.renew()
 	w.Header().Set("ETag", o.etag())
 	w.Header().Set("Content-Type", o.mime)
+	select {
+	case <-s.opened:
+	default:
+		w = &startupWriter{ResponseWriter: w, sent: &s.sent}
+	}
 	content := io.NewSectionReader(o, 0, o.identity.length)
 	http.ServeContent(w, r, "", time.Time{}, content)
 }

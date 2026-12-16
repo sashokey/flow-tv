@@ -62,6 +62,20 @@ func TestCanceledDiscovery(t *testing.T) {
 		t.Fatal("did not cancel")
 	}
 }
+
+func TestLaunchStopsReportingOnCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	var seen []Key
+	ctx = withProgress(ctx, func(key Key, bytes int64) {
+		seen = append(seen, key)
+	})
+	Progress(ctx, "finding_tv", 0)
+	cancel()
+	Progress(ctx, "opening_player", 0)
+	if len(seen) != 1 || seen[0] != "finding_tv" {
+		t.Fatal("cancelled launch updated the panel")
+	}
+}
 func TestUnscopedStoreRejected(t *testing.T) {
 	if (FileStore{}).Save(nil) == nil {
 		t.Fatal("empty record")

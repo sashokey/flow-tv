@@ -185,6 +185,51 @@ func TestRangeSession(t *testing.T) {
 	checkRange(t, c, uri, tag, 0, 256, 412, nil)
 }
 
+func TestStartupTracksOnlyAuthorizedTraffic(t *testing.T) {
+	f, data := video(t)
+	session, client := fixture(t, context.Background(), f)
+	base := session.base()
+	check := func(requested bool, sent int64) {
+		t.Helper()
+		if got, n := session.Startup(); got != requested || n != sent {
+			t.Fatalf("startup = %v, %d bytes, want %v, %d", got, n, requested, sent)
+		}
+	}
+	check(false, 0)
+	denied, err := client.Post(base+"metadata", "application/octet-stream", bytes.NewReader(make([]byte, 32)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := denied.Body.Close(); err != nil {
+		t.Fatal(err)
+	}
+	check(false, 0)
+	response, err := metadata(client, session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := response.Body.Close(); err != nil {
+		t.Fatal(err)
+	}
+	check(true, 0)
+	uri := base + hex.EncodeToString(session.source.token[:])
+	checkRange(t, client, uri, `"old"`, 0, 15, 412, nil)
+	checkRange(t, client, uri, session.source.etag(), len(data), len(data)+1, 416, nil)
+	check(true, 0)
+	checkRange(t, client, uri, session.source.etag(), 0, 65535, 206, data)
+	checkRange(t, client, uri, session.source.etag(), 65536, 65551, 206, data)
+	check(true, 65552)
+	ack, err := client.Post(uri+"/started", "application/octet-stream", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ack.Body.Close(); err != nil {
+		t.Fatal(err)
+	}
+	checkRange(t, client, uri, session.source.etag(), 10, 19, 206, data)
+	check(true, 65552)
+}
+
 func TestVersionIsScopedToOneOffer(t *testing.T) {
 	f, data := video(t)
 	defer checkClose(t, f)

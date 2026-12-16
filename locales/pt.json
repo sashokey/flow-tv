@@ -1,5 +1,13 @@
 {
   "app_name": "Flow TV",
+  "finding_tv": "Buscando a TV…",
+  "connecting_tv": "Conectando à TV…",
+  "preparing_video": "Preparando o vídeo…",
+  "opening_player": "Abrindo o player na TV…",
+  "tv_connected": "TV conectada. Aguardando a solicitação…",
+  "sending_video": "Enviando o vídeo para a TV…",
+  "waiting_frame": "Aguardando o primeiro quadro…",
+  "waiting_progress": "Sem atividade recente",
   "pair_required": "O Flow TV não conseguiu verificar a identidade da TV. Emparelhe novamente com o código exibido na tela da TV.",
   "connection_failed": "Não foi possível conectar à TV. Verifique a conexão de rede e tente novamente.",
   "remote_failed": "A TV respondeu, mas não foi possível conectar o controle remoto.",

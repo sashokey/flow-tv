@@ -16,12 +16,23 @@ import (
 )
 
 type movies struct {
+	startup func(context.Context, context.CancelFunc, string) (context.Context, func())
 	mu      sync.Mutex
 	prepare func(context.Context) error
 	recover func(context.Context, error) error
 	report  func(error)
 	cancel  context.CancelFunc
 	launch  func(context.Context, *os.File, os.FileInfo) error
+}
+
+func startupStage(requested bool, sent int64) platform.Key {
+	if sent > 0 {
+		return "sending_video"
+	}
+	if requested {
+		return "tv_connected"
+	}
+	return "opening_player"
 }
 
 var errInvalidFile = errors.New("source_invalid")
@@ -56,8 +67,15 @@ func (m *movies) OpenMovie(ctx context.Context, u *url.URL) error {
 	}
 	current, cancel := context.WithCancel(ctx)
 	m.cancel = cancel
+	var dismiss func()
+	if m.startup != nil {
+		current, dismiss = m.startup(current, cancel, filepath.Base(f.Name()))
+	}
 	m.mu.Unlock()
 	start := func() error {
+		if dismiss != nil {
+			defer dismiss()
+		}
 		if m.prepare != nil {
 			if err := m.prepare(current); err != nil {
 				cancel()
@@ -97,6 +115,7 @@ func (m *movies) play(ctx context.Context, file *os.File, initial os.FileInfo) e
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
+		platform.Progress(ctx, "", 0)
 		if err = m.recover(ctx, err); err != nil {
 			return err
 		}
@@ -148,25 +167,50 @@ func (m *movies) send(ctx context.Context, c *remote.Controller, file *os.File, 
 		return errors.Join(e, file.Close())
 	}
 	defer func() { failure = control.Finish(failure) }()
+	platform.Progress(ctx, "preparing_video", 0)
 	session, e := offer.Start(ctx, file, control, key, initial)
 	if e != nil {
-		return errInvalidFile
-	}
-	if e = m.publish(ctx, session, control); e != nil {
-		return errors.Join(e, session.Close())
-	}
-	select {
-	case <-session.Opened():
-		release := platform.KeepAwake()
-		go func() { <-session.Done(); release() }()
-		return nil
-	case <-session.Done():
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		return errLaunch
-	case <-time.After(45 * time.Second):
-		return errors.Join(errLaunch, session.Close())
+		return errInvalidFile
+	}
+	platform.Progress(ctx, "opening_player", 0)
+	if e = m.publish(ctx, session, control); e != nil {
+		return errors.Join(e, session.Close())
+	}
+	return awaitPlayback(ctx, session)
+}
+
+func awaitPlayback(ctx context.Context, session *offer.Session) error {
+	deadline := time.NewTimer(45 * time.Second)
+	defer deadline.Stop()
+	poll := time.NewTicker(150 * time.Millisecond)
+	defer poll.Stop()
+	var requested bool
+	var sent int64
+	for {
+		select {
+		case <-ctx.Done():
+			return errors.Join(ctx.Err(), session.Close())
+		case <-session.Opened():
+			release := platform.KeepAwake()
+			go func() { <-session.Done(); release() }()
+			return nil
+		case <-session.Done():
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			return errLaunch
+		case <-deadline.C:
+			return errors.Join(errLaunch, session.Close())
+		case <-poll.C:
+			seen, n := session.Startup()
+			if seen != requested || n != sent {
+				requested, sent = seen, n
+				platform.Progress(ctx, startupStage(seen, n), n)
+			}
+		}
 	}
 }
 

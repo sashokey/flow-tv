@@ -1,5 +1,6 @@
 #import <AppKit/AppKit.h>
 #import "../QuickAction/Action.m"
+#import "../internal/platform/startup.m"
 
 @interface WindowlessApp : NSObject
 @property(nonatomic) NSInteger exits;
@@ -21,7 +22,36 @@ static void drain(void) {
     [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.04]];
 }
 
+static int startup(void) {
+    [NSApplication sharedApplication];
+    NSString *movie=@"A long film with a title ミ and spaces #1.mkv";
+    MovieProgress *progress=[[MovieProgress alloc] initWithFilename:movie];
+    [progress buildPanel];
+    [progress updateStage:@"opening_player" sent:0];
+    if (progress.panel.visible || progress.panel.canBecomeMainWindow) return 20;
+    if (![progress.movie.stringValue isEqualToString:movie]) return 21;
+    [progress refreshAt:progress.changed+6];
+    if (![progress.detail.stringValue containsString:launchText(@"waiting_progress")]) return 22;
+    [progress updateStage:@"sending_video" sent:1048576];
+    [progress refreshAt:progress.changed+0.5];
+    if (![progress.status.stringValue isEqualToString:launchText(@"sending_video")]) return 27;
+    [progress refreshAt:progress.changed+2];
+    if (![progress.status.stringValue isEqualToString:launchText(@"waiting_frame")]) return 28;
+    if ([progress.detail.stringValue containsString:launchText(@"waiting_progress")] ||
+        ![progress.detail.stringValue containsString:[NSByteCountFormatter stringFromByteCount:1048576
+             countStyle:NSByteCountFormatterCountStyleFile]]) return 23;
+    if (progress.cancelled || progress.panel.visible) return 24;
+    [progress cancel:nil];
+    if (!progress.cancelled || progress.panel.visible) return 25;
+    [progress updateStage:@"opening_player" sent:0];
+    if (progress.panel.visible) return 26;
+    [progress finish];
+    return 0;
+}
+
 static int sender(void) {
+    int status=startup();
+    if (status) return status;
     probe = [WindowlessApp new];
     prepareApplication();
     [application enqueue:@"first"];

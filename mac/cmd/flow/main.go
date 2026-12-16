@@ -62,10 +62,12 @@ func setup(ctx context.Context, c *remote.Controller) (result remote.Peer, failu
 		if err != nil {
 			return remote.Peer{}, err
 		}
+		platform.Progress(ctx, "", 0)
 		selected, err = platform.Select(items)
 		if err != nil {
 			return remote.Peer{}, err
 		}
+		platform.Progress(ctx, "connecting_tv", 0)
 		peer, e = staging.Pair(ctx, selected, platform.Prompt)
 	}
 	if e != nil {
@@ -119,6 +121,7 @@ func (flow pairingFlow) choice(ctx context.Context, err error) platform.Key {
 		return ""
 	}
 	message, action := recoveryOptions(err)
+	platform.Progress(ctx, "", 0)
 	if !flow.notice(message, "", action) || ctx.Err() != nil {
 		return ""
 	}
@@ -216,7 +219,7 @@ func run() {
 		reset:  func() error { return stagingVault().restart() },
 		setup:  func(ctx context.Context) (remote.Peer, error) { return setup(ctx, controller) },
 	}
-	files := &movies{report: finishSelection}
+	files := &movies{report: finishSelection, startup: platform.BeginLaunch}
 	files.prepare = func(ctx context.Context) error {
 		pairing.Lock()
 		defer pairing.Unlock()

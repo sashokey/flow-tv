@@ -1,5 +1,13 @@
 {
   "app_name": "Flow TV",
+  "finding_tv": "正在查找电视…",
+  "connecting_tv": "正在连接电视…",
+  "preparing_video": "正在准备视频…",
+  "opening_player": "正在电视上打开播放器…",
+  "tv_connected": "电视已连接，正在等待视频请求…",
+  "sending_video": "正在向电视发送视频…",
+  "waiting_frame": "正在等待第一帧…",
+  "waiting_progress": "暂时没有新进展",
   "pair_required": "无法验证这台电视的身份。请使用电视屏幕上的配对码重新配对。",
   "connection_failed": "无法连接到电视。请检查网络连接后重试。",
   "remote_failed": "电视已响应，但无法建立遥控连接。",

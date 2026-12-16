@@ -1,5 +1,13 @@
 {
   "app_name": "Flow TV",
+  "finding_tv": "テレビを検索中…",
+  "connecting_tv": "テレビに接続中…",
+  "preparing_video": "動画を準備中…",
+  "opening_player": "テレビでプレーヤーを起動中…",
+  "tv_connected": "接続済み。テレビからのリクエスト待ち…",
+  "sending_video": "テレビに動画を送信中…",
+  "waiting_frame": "最初のフレームを待機中…",
+  "waiting_progress": "しばらく進捗がありません",
   "pair_required": "テレビの識別情報を確認できませんでした。テレビ画面のコードでもう一度ペアリングしてください。",
   "connection_failed": "テレビに接続できませんでした。ネットワーク接続を確認して、もう一度お試しください。",
   "remote_failed": "テレビは応答しましたが、リモコンに接続できませんでした。",

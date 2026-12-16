@@ -14,6 +14,10 @@ void finishSelection(void);
 int selectTV(const char *names);
 char *pairCode(void);
 int notice(const char *key, const char *name, const char *action);
+void *beginLaunchProgress(const char *filename);
+void setLaunchProgress(void *handle, const char *stage, long long sent);
+int launchCancelled(void *handle);
+void endLaunchProgress(void *handle);
 void *beginActivity(void);
 void endActivity(void *token);
 #endif

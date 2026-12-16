@@ -1,5 +1,13 @@
 {
   "app_name": "Flow TV",
+  "finding_tv": "Mencari TV…",
+  "connecting_tv": "Menghubungkan ke TV…",
+  "preparing_video": "Menyiapkan video…",
+  "opening_player": "Membuka pemutar di TV…",
+  "tv_connected": "TV terhubung. Menunggu permintaan video…",
+  "sending_video": "Mengirim video ke TV…",
+  "waiting_frame": "Menunggu bingkai pertama…",
+  "waiting_progress": "Belum ada aktivitas baru",
   "pair_required": "Flow TV tidak dapat memverifikasi identitas TV ini. Pasangkan ulang dengan kode di layar TV.",
   "connection_failed": "Tidak dapat terhubung ke TV. Periksa koneksi jaringan dan coba lagi.",
   "remote_failed": "TV merespons, tetapi koneksi kendali jarak jauh gagal.",

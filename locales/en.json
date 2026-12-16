@@ -1,5 +1,13 @@
 {
   "app_name": "Flow TV",
+  "finding_tv": "Finding your TV…",
+  "connecting_tv": "Connecting to your TV…",
+  "preparing_video": "Preparing video…",
+  "opening_player": "Opening the player on your TV…",
+  "tv_connected": "TV connected. Waiting for video requests…",
+  "sending_video": "Sending video to your TV…",
+  "waiting_frame": "Waiting for the first frame…",
+  "waiting_progress": "No recent activity",
   "pair_required": "Flow TV couldn’t verify this TV. Pair again using the code on the TV screen.",
   "connection_failed": "Couldn’t connect to the TV. Check the network connection and try again.",
   "remote_failed": "The TV responded, but the remote connection failed.",

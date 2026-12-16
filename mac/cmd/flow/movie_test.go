@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"flowtv/mac/internal/platform"
 	"flowtv/mac/internal/remote"
 )
 
@@ -40,6 +41,78 @@ func TestActionExitKeepsServerAlive(t *testing.T) {
 	}
 	if session.Err() != nil {
 		t.Fatal("released at action return")
+	}
+}
+
+func TestLaunchPanelLifetime(t *testing.T) {
+	for _, outcome := range []string{"playing", "cancelled", "failed"} {
+		t.Run(outcome, func(t *testing.T) {
+			uri := movie(t)
+			var started, ended, played int
+			var cancelLaunch context.CancelFunc
+			m := &movies{startup: func(ctx context.Context, cancel context.CancelFunc, name string) (context.Context, func()) {
+				started++
+				if name != filepath.Base(uri.Path) {
+					t.Fatal("panel should show only the filename")
+				}
+				cancelLaunch = cancel
+				return ctx, func() { ended++ }
+			}}
+			defer m.stop()
+			m.prepare = func(ctx context.Context) error {
+				if started != 1 || ended != 0 {
+					t.Fatal("no progress during preparation")
+				}
+				if outcome == "cancelled" {
+					cancelLaunch()
+				}
+				if outcome == "failed" {
+					return remote.ErrConnection
+				}
+				return nil
+			}
+			m.launch = func(ctx context.Context, file *os.File, initial os.FileInfo) error {
+				if ended != 0 {
+					t.Fatal("hidden before receiver acknowledgment")
+				}
+				played++
+				return file.Close()
+			}
+			err := m.OpenMovie(context.Background(), uri)
+			if ended != 1 || started != 1 {
+				t.Fatal("orphaned panel")
+			}
+			switch outcome {
+			case "playing":
+				if err != nil || played != 1 {
+					t.Fatal(err)
+				}
+			case "cancelled":
+				if !errors.Is(err, context.Canceled) || played != 0 {
+					t.Fatal("ignored cancel")
+				}
+			case "failed":
+				if !errors.Is(err, remote.ErrConnection) || played != 0 {
+					t.Fatal("lost error")
+				}
+			}
+		})
+	}
+}
+
+func TestStartupStages(t *testing.T) {
+	for _, step := range []struct {
+		requested bool
+		sent      int64
+		want      platform.Key
+	}{
+		{false, 0, "opening_player"},
+		{true, 0, "tv_connected"},
+		{true, 65536, "sending_video"},
+	} {
+		if key := startupStage(step.requested, step.sent); key != step.want {
+			t.Fatal("wrong progress", key)
+		}
 	}
 }
 func TestSecondLaunchRevokesFirst(t *testing.T) {
