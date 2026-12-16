@@ -130,15 +130,15 @@ char *pairCode(void) {
     return value;
 }
 
-int notice(const char *key, const char *name) {
+int notice(const char *key, const char *name, const char *action) {
     __block int retry = 0;
     dispatch_sync(dispatch_get_main_queue(), ^{
         NSAlert *panel = prompt(@(key), @"close");
         if (name && *name) {
             panel.informativeText = [NSString localizedStringWithFormat:text(@"paired_with"), @(name)];
         }
-        if ((name && *name) || [@[@"no_tv",@"remote_failed",@"player_unreachable",@"pair_failed"] containsObject:@(key)]) {
-            [panel addButtonWithTitle:text(@"repair")];
+        if (action && *action) {
+            [panel addButtonWithTitle:text(@(action))];
         }
         retry = [panel runModal] == NSAlertSecondButtonReturn;
     });

@@ -1,7 +1,9 @@
 {
   "app_name": "Flow TV",
-  "remote_failed": "Der Fernseher antwortet, aber die Fernsteuerung konnte keine Verbindung herstellen. Öffne Flow TV erneut.",
-  "player_unreachable": "Der Fernseher ist verbunden, aber der Player hat den Start nicht bestätigt. Öffne Flow TV erneut.",
+  "pair_required": "Flow TV konnte den Fernseher nicht verifizieren. Kopple ihn erneut mit dem Code auf dem Fernseher.",
+  "connection_failed": "Keine Verbindung zum Fernseher. Prüfe die Netzwerkverbindung und versuche es erneut.",
+  "remote_failed": "Der Fernseher antwortet, aber die Verbindung zur Fernsteuerung ist fehlgeschlagen.",
+  "player_unreachable": "Der Fernseher ist verbunden, aber der Player hat den Start nicht bestätigt.",
   "finder_play_on_tv": "Auf dem Fernseher abspielen",
   "pair_enter_code": "Gib den Code vom Fernseher ein.",
   "pair_failed": "Kopplung fehlgeschlagen. Prüfe den Code und versuche es erneut.",

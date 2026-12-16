@@ -18,6 +18,7 @@ import (
 type movies struct {
 	mu      sync.Mutex
 	prepare func(context.Context) error
+	recover func(context.Context, error) error
 	report  func(error)
 	cancel  context.CancelFunc
 	launch  func(context.Context, *os.File, os.FileInfo) error
@@ -40,7 +41,7 @@ func (m *movies) OpenMovie(ctx context.Context, u *url.URL) error {
 	if u == nil || u.Scheme != "file" || u.Host != "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || !filepath.IsAbs(u.Path) {
 		return errInvalidFile
 	}
-	f, e := os.OpenFile(u.Path, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0)
+	f, e := openSource(u.Path)
 	if e != nil {
 		return errInvalidFile
 	}
@@ -63,14 +64,7 @@ func (m *movies) OpenMovie(ctx context.Context, u *url.URL) error {
 				return errors.Join(err, f.Close())
 			}
 		}
-		if err := current.Err(); err != nil {
-			return errors.Join(err, f.Close())
-		}
-		if !unchanged(f, info) {
-			cancel()
-			return errors.Join(errInvalidFile, f.Close())
-		}
-		err := m.launch(current, f, info)
+		err := m.play(current, f, info)
 		if err != nil {
 			cancel()
 		}
@@ -83,9 +77,46 @@ func (m *movies) OpenMovie(ctx context.Context, u *url.URL) error {
 	return nil
 }
 
+func openSource(path string) (*os.File, error) {
+	return os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0)
+}
+
+func (m *movies) play(ctx context.Context, file *os.File, initial os.FileInfo) error {
+	path := file.Name()
+	for {
+		if err := ctx.Err(); err != nil {
+			return errors.Join(err, file.Close())
+		}
+		if !unchanged(file, initial) {
+			return errors.Join(errInvalidFile, file.Close())
+		}
+		err := m.launch(ctx, file, initial)
+		if err == nil || m.recover == nil || errors.Is(err, errInvalidFile) || errors.Is(err, context.Canceled) {
+			return err
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if err = m.recover(ctx, err); err != nil {
+			return err
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		file, err = openSource(path)
+		if err != nil {
+			return errInvalidFile
+		}
+	}
+}
+
 func unchanged(f *os.File, initial os.FileInfo) bool {
 	current, e := os.Stat(f.Name())
 	if e != nil || !os.SameFile(initial, current) {
+		return false
+	}
+	opened, e := f.Stat()
+	if e != nil || !os.SameFile(initial, opened) {
 		return false
 	}
 	a, first := initial.Sys().(*syscall.Stat_t)

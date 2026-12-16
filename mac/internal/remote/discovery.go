@@ -45,7 +45,11 @@ func New(v Vault, browse func(context.Context) ([]TV, error), name string) *Cont
 
 var ErrNegotiation = errors.New("remote_failed")
 var ErrUnavailable = errors.New("no_tv")
-var ErrUnpaired = errors.New("pair_failed")
+var ErrUnpaired = errors.New("pair_required")
+var ErrInvalidCode = errors.New("pair_failed")
+var ErrConnection = errors.New("connection_failed")
+
+const discoveryAttempts = 2
 
 func (c *Controller) load() (record, error) {
 	encoded, e := c.vault.Load()
@@ -89,7 +93,7 @@ func openChannel(ctx context.Context, target netip.AddrPort, client tls.Certific
 		GetClientCertificate: func(*tls.CertificateRequestInfo) (*tls.Certificate, error) { return &client, nil },
 		VerifyConnection: func(state tls.ConnectionState) error {
 			if len(state.PeerCertificates) == 0 || state.PeerCertificates[0] == nil {
-				return ErrUnpaired
+				return ErrNegotiation
 			}
 			if expected != [32]byte{} && sha256.Sum256(state.PeerCertificates[0].Raw) != expected {
 				return ErrUnpaired
@@ -99,7 +103,13 @@ func openChannel(ctx context.Context, target netip.AddrPort, client tls.Certific
 	dialer := tls.Dialer{Config: config, NetDialer: &net.Dialer{Timeout: 4 * time.Second}}
 	conn, e := dialer.DialContext(ctx, "tcp4", target.String())
 	if e != nil {
-		return nil, nil, e
+		if ctx.Err() != nil {
+			return nil, nil, ctx.Err()
+		}
+		if errors.Is(e, ErrUnpaired) || errors.Is(e, ErrNegotiation) {
+			return nil, nil, e
+		}
+		return nil, nil, errors.Join(ErrConnection, e)
 	}
 	secure, ok := conn.(*tls.Conn)
 	if !ok || secure == nil {
@@ -107,7 +117,7 @@ func openChannel(ctx context.Context, target netip.AddrPort, client tls.Certific
 	}
 	certificates := secure.ConnectionState().PeerCertificates
 	if len(certificates) == 0 || certificates[0] == nil {
-		return nil, nil, errors.Join(ErrUnpaired, conn.Close())
+		return nil, nil, errors.Join(ErrNegotiation, conn.Close())
 	}
 	ch := &channel{Conn: secure, reader: bufio.NewReader(secure)}
 	context.AfterFunc(ctx, ch.shutdown)
@@ -115,7 +125,7 @@ func openChannel(ctx context.Context, target netip.AddrPort, client tls.Certific
 }
 
 func (c *Controller) Find(ctx context.Context) ([]TV, error) {
-	for attempt := 0; attempt < 2; attempt++ {
+	for attempt := 0; attempt < discoveryAttempts; attempt++ {
 		if e := ctx.Err(); e != nil {
 			return nil, e
 		}
@@ -148,17 +158,12 @@ func (c *Controller) ConnectSelected(ctx context.Context, peer Peer, selected TV
 		return nil, ErrUnpaired
 	}
 	cert := tls.Certificate{Certificate: [][]byte{saved.Certificate}, PrivateKey: key}
+	var active *Control
+	problem := ErrUnavailable
 	if selected.Control.IsValid() {
-		active, err := connectPaired(ctx, []TV{selected}, peer, cert)
-		if err == nil {
-			active.Receiver = saved.Receiver
-			return active, nil
-		}
-		if !errors.Is(err, ErrUnavailable) {
-			return nil, err
-		}
+		active, problem = connectPaired(ctx, []TV{selected}, peer, cert)
 	}
-	for attempt := 0; attempt < 2; attempt++ {
+	for attempt := 0; attempt < discoveryAttempts && retryDiscovery(problem); attempt++ {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
@@ -169,15 +174,28 @@ func (c *Controller) ConnectSelected(ctx context.Context, peer Peer, selected TV
 			}
 			return nil, err
 		}
-		active, err := connectPaired(ctx, entries, peer, cert)
-		if err == nil {
-			active.Receiver = saved.Receiver
-		}
-		if !errors.Is(err, ErrUnavailable) {
-			return active, err
-		}
+		active, err = connectPaired(ctx, entries, peer, cert)
+		problem = connectionResult(problem, err)
 	}
-	return nil, ErrUnavailable
+	if problem != nil {
+		return nil, problem
+	}
+	active.Receiver = saved.Receiver
+	return active, nil
+}
+
+func retryDiscovery(err error) bool {
+	return errors.Is(err, ErrUnavailable) || errors.Is(err, ErrConnection) || errors.Is(err, ErrUnpaired)
+}
+
+func connectionResult(previous, current error) error {
+	if !retryDiscovery(current) || errors.Is(previous, ErrUnavailable) {
+		return current
+	}
+	if errors.Is(previous, ErrConnection) && errors.Is(current, ErrUnpaired) {
+		return current
+	}
+	return previous
 }
 
 func connectPaired(ctx context.Context, entries []TV, peer Peer, cert tls.Certificate) (*Control, error) {
@@ -188,6 +206,9 @@ func connectPaired(ctx context.Context, entries []TV, peer Peer, cert tls.Certif
 		}
 		stream, _, err := openChannel(ctx, tv.Control, cert, peer.ID)
 		if err != nil {
+			if tv.Name == peer.Name {
+				problem = connectionResult(problem, err)
+			}
 			continue
 		}
 		problem = ErrNegotiation

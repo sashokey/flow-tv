@@ -70,6 +70,8 @@ class Catalogs(unittest.TestCase):
 
     def test_setup_errors(self) -> None:
         for catalog in self.catalogs.values():
-            for kind in ("remote_failed", "player_unreachable"):
+            for kind in ("remote_failed", "player_unreachable", "connection_failed", "pair_required"):
                 self.assertIn(kind, catalog.keys())
                 self.assertNotEqual(catalog[kind], catalog["no_tv"])
+                self.assertNotEqual(catalog[kind], catalog["pair_failed"])
+            self.assertNotEqual(catalog["pair_required"], catalog["connection_failed"])

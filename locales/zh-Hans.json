@@ -1,7 +1,9 @@
 {
   "app_name": "Flow TV",
-  "remote_failed": "电视已响应，但无法建立遥控连接。请重新打开 Flow TV 再试。",
-  "player_unreachable": "已连接电视，但播放器未确认启动。请重新打开 Flow TV 再试。",
+  "pair_required": "无法验证这台电视的身份。请使用电视屏幕上的配对码重新配对。",
+  "connection_failed": "无法连接到电视。请检查网络连接后重试。",
+  "remote_failed": "电视已响应，但无法建立遥控连接。",
+  "player_unreachable": "已连接电视，但播放器未确认启动。",
   "finder_play_on_tv": "在电视上播放",
   "pair_enter_code": "请输入电视上显示的配对码。",
   "pair_failed": "配对失败。请检查配对码并重试。",

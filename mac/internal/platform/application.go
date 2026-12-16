@@ -55,9 +55,10 @@ func Prompt(ctx context.Context) ([]byte, error) {
 	defer clear(b)
 	return append([]byte(nil), b...), nil
 }
-func Notice(key Key, name string) bool {
-	k, n := C.CString(string(key)), C.CString(name)
+func Notice(key Key, name string, action Key) bool {
+	k, n, a := C.CString(string(key)), C.CString(name), C.CString(string(action))
 	defer C.free(unsafe.Pointer(k))
 	defer C.free(unsafe.Pointer(n))
-	return C.notice(k, n) != 0
+	defer C.free(unsafe.Pointer(a))
+	return C.notice(k, n, a) != 0
 }

@@ -303,7 +303,7 @@ func TestPairAndReconnect(t *testing.T) {
 		}
 		return code, e
 	}
-	if _, e := client.Pair(ctx, info, bad); e == nil || len(store.data) != 0 {
+	if _, e := client.Pair(ctx, info, bad); !errors.Is(e, ErrInvalidCode) || len(store.data) != 0 {
 		t.Fatal("saved rejected pairing")
 	}
 	peer, e := client.Pair(ctx, info, tv.prompt)
@@ -553,6 +553,102 @@ func TestRedetectAfterAddressChange(t *testing.T) {
 	defer checkClose(t, ctl)
 	if ctl.Remote != target.Control || ctl.ID != peer.ID || foreign.links.Load() != 0 {
 		t.Fatal("trusted stale address")
+	}
+}
+
+func TestChangedCertificateRequiresPairingAfterRediscovery(t *testing.T) {
+	original, replacement := newReceiver(t), newReceiver(t)
+	before, after := original.tv(t), replacement.tv(t)
+	ctx, client, vault := env(t)
+	peer, err := client.Pair(ctx, before, original.prompt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved := bytes.Clone(vault.data)
+	scans := 0
+	client.Discover = func(context.Context) ([]TV, error) {
+		scans++
+		if scans == 1 {
+			return []TV{after}, nil
+		}
+		return nil, ErrUnavailable
+	}
+	if _, err = client.Connect(ctx, peer); !errors.Is(err, ErrUnpaired) || errors.Is(err, ErrUnavailable) {
+		t.Fatalf("same name with a different certificate needs a new pairing: %v", err)
+	}
+	if scans != 2 || !bytes.Equal(saved, vault.data) || replacement.links.Load() != 0 {
+		t.Fatal("did not preserve the old pairing during rediscovery")
+	}
+	after.Name = "Another TV"
+	scans = 0
+	if _, err = client.Connect(ctx, peer); !errors.Is(err, ErrUnavailable) || errors.Is(err, ErrUnpaired) {
+		t.Fatalf("unrelated device prompted for pairing: %v", err)
+	}
+}
+
+func TestSelectedCertificateChangeSurvivesEmptyScan(t *testing.T) {
+	original, replacement := newReceiver(t), newReceiver(t)
+	ctx, client, _ := env(t)
+	peer, err := client.Pair(ctx, original.tv(t), original.prompt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = client.ConnectSelected(ctx, peer, replacement.tv(t)); !errors.Is(err, ErrUnpaired) {
+		t.Fatalf("lost selected TV identity failure: %v", err)
+	}
+}
+
+func TestPairingHandshakeFailsBeforeCode(t *testing.T) {
+	tv := newReceiver(t)
+	target := TV{Pairing: tv.endpoint(t, func(conn *tls.Conn) {
+		if packet(bufio.NewReader(conn)) != nil && !respond(conn, "080210c801a20100") {
+			t.Error("failed to send unexpected handshake reply")
+		}
+	})}
+	ctx, client, vault := env(t)
+	_, err := client.Pair(ctx, target, func(context.Context) ([]byte, error) {
+		t.Fatal("code requested after a failed handshake")
+		return nil, context.Canceled
+	})
+	if !errors.Is(err, ErrNegotiation) || errors.Is(err, ErrUnpaired) || len(vault.data) != 0 {
+		t.Fatalf("handshake failure mistaken for a code error: %v", err)
+	}
+}
+
+func TestTVRejectsSubmittedCode(t *testing.T) {
+	client, server := net.Pipe()
+	defer checkClose(t, client)
+	stream := &channel{Conn: client, reader: bufio.NewReader(client)}
+	done := make(chan error, 1)
+	go func() {
+		defer checkClose(t, server)
+		if packet(bufio.NewReader(server)) == nil {
+			done <- io.ErrUnexpectedEOF
+			return
+		}
+		_, err := server.Write([]byte{5, 8, 2, 16, 146, 3})
+		done <- err
+	}()
+	err := stream.exchange(40, 41, nested(1, make([]byte, 32)))
+	if replyErr := <-done; replyErr != nil || !errors.Is(err, ErrInvalidCode) {
+		t.Fatal("incorrect response to a rejected code", err, replyErr)
+	}
+}
+
+func TestPairingConnectionRefusedBeforeCode(t *testing.T) {
+	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	address := netip.MustParseAddrPort(listener.Addr().String())
+	checkClose(t, listener)
+	ctx, client, _ := env(t)
+	_, err = client.Pair(ctx, TV{Pairing: address}, func(context.Context) ([]byte, error) {
+		t.Fatal("prompted before connecting")
+		return nil, context.Canceled
+	})
+	if !errors.Is(err, syscall.ECONNREFUSED) || !errors.Is(err, ErrConnection) || errors.Is(err, ErrUnpaired) {
+		t.Fatalf("lost connection error: %v", err)
 	}
 }
 

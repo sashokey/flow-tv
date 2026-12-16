@@ -1,7 +1,9 @@
 {
   "app_name": "Flow TV",
-  "remote_failed": "The TV answered, but the remote connection could not be established. Open Flow TV again to retry.",
-  "player_unreachable": "The TV connected, but the player did not confirm the launch. Open Flow TV again to retry.",
+  "pair_required": "Flow TV couldn’t verify this TV. Pair again using the code on the TV screen.",
+  "connection_failed": "Couldn’t connect to the TV. Check the network connection and try again.",
+  "remote_failed": "The TV responded, but the remote connection failed.",
+  "player_unreachable": "The TV connected, but the player didn’t confirm the launch.",
   "finder_play_on_tv": "Play on TV",
   "pair_enter_code": "Enter the code shown on your TV.",
   "pair_failed": "Pairing failed. Check the code and try again.",

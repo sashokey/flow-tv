@@ -1,7 +1,9 @@
 {
   "app_name": "Flow TV",
-  "remote_failed": "TV merespons, tetapi koneksi kendali jarak jauh gagal. Buka kembali Flow TV untuk mencoba lagi.",
-  "player_unreachable": "TV terhubung, tetapi pemutar belum mengonfirmasi peluncuran. Buka kembali Flow TV untuk mencoba lagi.",
+  "pair_required": "Flow TV tidak dapat memverifikasi identitas TV ini. Pasangkan ulang dengan kode di layar TV.",
+  "connection_failed": "Tidak dapat terhubung ke TV. Periksa koneksi jaringan dan coba lagi.",
+  "remote_failed": "TV merespons, tetapi koneksi kendali jarak jauh gagal.",
+  "player_unreachable": "TV terhubung, tetapi pemutar tidak mengonfirmasi peluncuran.",
   "finder_play_on_tv": "Putar di TV",
   "pair_enter_code": "Masukkan kode yang ditampilkan di TV.",
   "pair_failed": "Gagal memasangkan. Periksa kode dan coba lagi.",

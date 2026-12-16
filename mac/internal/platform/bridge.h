@@ -13,7 +13,7 @@ char *nextSelection(void);
 void finishSelection(void);
 int selectTV(const char *names);
 char *pairCode(void);
-int notice(const char *key, const char *name);
+int notice(const char *key, const char *name, const char *action);
 void *beginActivity(void);
 void endActivity(void *token);
 #endif

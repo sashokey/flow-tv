@@ -9,6 +9,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"flowtv/mac/internal/remote"
 )
 
 func movie(t *testing.T) *url.URL {
@@ -156,6 +158,57 @@ func TestSameSelectionRepeated(t *testing.T) {
 	}
 	if n != 2 {
 		t.Fatal("discarded genuine repeated selection")
+	}
+}
+
+func TestMovieResumesOnlyAfterConfirmedRepair(t *testing.T) {
+	for _, outcome := range []string{"confirmed", "declined", "changed", "superseded"} {
+		t.Run(outcome, func(t *testing.T) {
+			uri := movie(t)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			launches := 0
+			m := &movies{launch: func(ctx context.Context, file *os.File, initial os.FileInfo) error {
+				launches++
+				if launches == 1 {
+					return errors.Join(remote.ErrUnpaired, file.Close())
+				}
+				if file.Name() != uri.Path || !unchanged(file, initial) {
+					t.Fatal("resumed the wrong movie")
+				}
+				return file.Close()
+			}}
+			defer m.stop()
+			m.recover = func(ctx context.Context, problem error) error {
+				if !errors.Is(problem, remote.ErrUnpaired) || launches != 1 {
+					t.Fatal("unexpected repair")
+				}
+				switch outcome {
+				case "declined":
+					return context.Canceled
+				case "changed":
+					return os.WriteFile(uri.Path, []byte("replaced"), 0600)
+				case "superseded":
+					cancel()
+				}
+				return nil
+			}
+			err := m.OpenMovie(ctx, uri)
+			switch outcome {
+			case "confirmed":
+				if err != nil || launches != 2 {
+					t.Fatal("did not resume the original selection", err)
+				}
+			case "changed":
+				if !errors.Is(err, errInvalidFile) || launches != 1 {
+					t.Fatal("played a changed movie", err)
+				}
+			default:
+				if !errors.Is(err, context.Canceled) || launches != 1 {
+					t.Fatal("replayed a cancelled movie", err)
+				}
+			}
+		})
 	}
 }
 func TestCanceledPairingClosesSelectedFile(t *testing.T) {

@@ -89,70 +89,133 @@ func setup(ctx context.Context, c *remote.Controller) (result remote.Peer, failu
 	return peer, trial.commit()
 }
 
-func showSetup(c *remote.Controller) {
-	peer, err := c.Paired()
-	fresh := err == nil
-	if fresh && !platform.Notice("ready", peer.Name) {
-		return
+type pairingFlow struct {
+	notice func(platform.Key, string, platform.Key) bool
+	reset  func() error
+	setup  func(context.Context) (remote.Peer, error)
+}
+
+func recoveryOptions(err error) (platform.Key, platform.Key) {
+	switch {
+	case errors.Is(err, remote.ErrInvalidCode):
+		return "pair_failed", "repair"
+	case errors.Is(err, remote.ErrUnpaired):
+		return "pair_required", "repair"
+	case errors.Is(err, remote.ErrUnavailable):
+		return "no_tv", "retry"
+	case errors.Is(err, remote.ErrNegotiation):
+		return "remote_failed", "retry"
+	case errors.Is(err, errLaunch):
+		return "player_unreachable", "repair"
+	case errors.Is(err, errInvalidFile):
+		return "source_invalid", ""
+	default:
+		return "connection_failed", "retry"
 	}
+}
+
+func (flow pairingFlow) choice(ctx context.Context, err error) platform.Key {
+	if ctx.Err() != nil || errors.Is(err, context.Canceled) {
+		return ""
+	}
+	message, action := recoveryOptions(err)
+	if !flow.notice(message, "", action) || ctx.Err() != nil {
+		return ""
+	}
+	return action
+}
+
+func (flow pairingFlow) configure(ctx context.Context, action platform.Key) (remote.Peer, error) {
+	for action != "" && ctx.Err() == nil {
+		if action == "repair" {
+			if err := flow.reset(); err != nil {
+				return remote.Peer{}, err
+			}
+		}
+		attempt, cancel := context.WithTimeout(ctx, 3*time.Minute)
+		peer, err := flow.setup(attempt)
+		cancel()
+		if err == nil {
+			return peer, nil
+		}
+		action = flow.choice(ctx, err)
+	}
+	return remote.Peer{}, context.Canceled
+}
+
+func (flow pairingFlow) recover(ctx context.Context, err error) error {
+	action := flow.choice(ctx, err)
+	if action == "retry" {
+		return nil
+	}
+	_, err = flow.configure(ctx, action)
+	return err
+}
+
+func verifiedPeer(c *remote.Controller) (remote.Peer, error) {
+	peer, err := c.Paired()
+	if err != nil {
+		return remote.Peer{}, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	control, err := c.Connect(ctx, peer)
+	if err != nil {
+		return remote.Peer{}, err
+	}
+	return peer, control.Finish(nil)
+}
+
+func (flow pairingFlow) showSetup(c *remote.Controller) {
+	peer, err := verifiedPeer(c)
 	for {
-		if fresh {
-			if stagingVault().restart() != nil {
-				platform.Notice("pair_failed", "")
+		action := platform.Key("repair")
+		switch {
+		case errors.Is(err, platform.ErrNotFound):
+			action = "retry"
+		case err == nil:
+			if !flow.notice("ready", peer.Name, action) {
 				return
 			}
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
-		paired, e := setup(ctx, c)
-		cancel()
-		if errors.Is(e, context.Canceled) {
-			return
-		}
-		if e == nil {
-			fresh = platform.Notice("ready", paired.Name)
-		} else {
-			key := platform.Key("pair_failed")
-			switch {
-			case errors.Is(e, remote.ErrUnavailable):
-				key = "no_tv"
-			case errors.Is(e, remote.ErrNegotiation):
-				key = "remote_failed"
-			case errors.Is(e, errLaunch):
-				key = "player_unreachable"
+		case errors.Is(err, remote.ErrUnavailable):
+			if !flow.notice("no_tv", "", action) {
+				return
 			}
-			fresh = platform.Notice(key, "")
+		default:
+			action = flow.choice(context.Background(), err)
+			if action == "retry" {
+				peer, err = verifiedPeer(c)
+				continue
+			}
 		}
-		if !fresh {
+		peer, err = flow.configure(context.Background(), action)
+		if err != nil {
+			reportFailure(err)
 			return
 		}
 	}
 }
 
-func report(err error) {
-	switch {
-	case err == nil || errors.Is(err, context.Canceled):
-		return
-	case errors.Is(err, remote.ErrNegotiation):
-		platform.Notice("remote_failed", "")
-	case errors.Is(err, errLaunch):
-		platform.Notice("player_unreachable", "")
-	case errors.Is(err, errInvalidFile):
-		platform.Notice("source_invalid", "")
-	case errors.Is(err, remote.ErrUnpaired):
-		platform.Notice("pair_failed", "")
-	default:
-		platform.Notice("no_tv", "")
+func reportFailure(err error) {
+	if err != nil && !errors.Is(err, context.Canceled) {
+		message, _ := recoveryOptions(err)
+		platform.Notice(message, "", "")
 	}
 }
 
 func finishSelection(err error) {
-	report(err)
+	reportFailure(err)
 	platform.FinishSelection()
 }
 
 func run() {
 	controller := remote.New(platform.FileStore{Account: "remote"}, platform.Discover, platform.Text("app_name"))
 	var pairing sync.Mutex
+	flow := pairingFlow{
+		notice: platform.Notice,
+		reset:  func() error { return stagingVault().restart() },
+		setup:  func(ctx context.Context) (remote.Peer, error) { return setup(ctx, controller) },
+	}
 	files := &movies{report: finishSelection}
 	files.prepare = func(ctx context.Context) error {
 		pairing.Lock()
@@ -163,10 +226,13 @@ func run() {
 		if _, err := controller.Paired(); err == nil {
 			return nil
 		}
-		setupCtx, cancel := context.WithTimeout(ctx, 3*time.Minute)
-		defer cancel()
-		_, err := setup(setupCtx, controller)
+		_, err := flow.configure(ctx, "retry")
 		return err
+	}
+	files.recover = func(ctx context.Context, err error) error {
+		pairing.Lock()
+		defer pairing.Unlock()
+		return flow.recover(ctx, err)
 	}
 	files.launch = func(ctx context.Context, f *os.File, initial os.FileInfo) error {
 		return files.send(ctx, controller, f, initial)
@@ -179,7 +245,7 @@ func run() {
 				defer platform.FinishSelection()
 				pairing.Lock()
 				defer pairing.Unlock()
-				showSetup(controller)
+				flow.showSetup(controller)
 			}()
 			continue
 		}

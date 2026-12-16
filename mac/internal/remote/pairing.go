@@ -16,6 +16,9 @@ import (
 
 type CodePrompt func(context.Context) ([]byte, error)
 
+const pairingSecret = 40
+const statusBadSecret = 402
+
 func identity(name string) (tls.Certificate, error) {
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
@@ -38,10 +41,10 @@ func proof(input []byte, client, server *rsa.PublicKey) ([]byte, error) {
 	var code [3]byte
 	defer clear(code[:])
 	if len(input) != 6 {
-		return nil, ErrUnpaired
+		return nil, ErrInvalidCode
 	}
 	if _, err := hex.Decode(code[:], input); err != nil {
-		return nil, ErrUnpaired
+		return nil, ErrInvalidCode
 	}
 	h := sha256.New()
 	for _, key := range []*rsa.PublicKey{client, server} {
@@ -52,7 +55,7 @@ func proof(input []byte, client, server *rsa.PublicKey) ([]byte, error) {
 	digest := h.Sum(nil)
 	if digest[0] != code[0] {
 		clear(digest)
-		return nil, ErrUnpaired
+		return nil, ErrInvalidCode
 	}
 	return digest, nil
 }
@@ -65,8 +68,11 @@ func (s *channel) exchange(id, reply uint64, data ...[]byte) error {
 	if err != nil {
 		return err
 	}
+	if id == pairingSecret && m.numbers[1] == 2 && m.numbers[2] == statusBadSecret {
+		return ErrInvalidCode
+	}
 	if _, ok := m.bodies[reply]; !ok || m.numbers[1] != 2 || m.numbers[2] != 200 {
-		return ErrUnpaired
+		return ErrNegotiation
 	}
 	return nil
 }
@@ -94,7 +100,7 @@ func (c *Controller) Pair(ctx context.Context, tv TV, prompt CodePrompt) (result
 	defer func() { failure = stream.Finish(failure) }()
 	serverKey, ok := remote.PublicKey.(*rsa.PublicKey)
 	if !ok || serverKey == nil || serverKey.N == nil || serverKey.N.BitLen() < 2048 {
-		return Peer{}, ErrUnpaired
+		return Peer{}, ErrNegotiation
 	}
 	if e = stream.requestCode(c.name); e != nil {
 		return Peer{}, e
@@ -107,14 +113,14 @@ func (c *Controller) Pair(ctx context.Context, tv TV, prompt CodePrompt) (result
 	key, ok := client.PrivateKey.(*rsa.PrivateKey)
 	if !ok || key == nil {
 		clear(code)
-		return Peer{}, ErrUnpaired
+		return Peer{}, ErrNegotiation
 	}
 	digest, e := proof(code, &key.PublicKey, serverKey)
 	if e != nil {
 		return Peer{}, e
 	}
 	defer clear(digest)
-	if e = stream.exchange(40, 41, nested(1, digest)); e != nil {
+	if e = stream.exchange(pairingSecret, 41, nested(1, digest)); e != nil {
 		return Peer{}, e
 	}
 	if e = ctx.Err(); e != nil {
