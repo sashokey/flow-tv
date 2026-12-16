@@ -187,7 +187,40 @@ void testResumeAtVisiblePosition(){
     assert(!run.takeRequest(true));
     assert(run.position()==20521000);
 }
+void testLateSeekRecovery(){
+    Timeline state(0,0);
+    state.duration(60000000);
+    state.cadence(40000000);
+    for(int64_t delta:{250000,250001,550000,1200000}){
+        state.seekTo(10000000);
+        state.seeking();
+        state.restart();
+        auto generation=state.generation();
+        int accepted=0;
+        for(int i=0;i<400;++i){
+            int64_t pts=10000000+delta+i*40000;
+            if(state.accept(generation,pts))++accepted;
+        }
+        assert(accepted>=398);
+        assert(!state.accept(generation-1,30000000));
+    }
+    state.seekTo(10000000);
+    state.seeking();
+    state.restart();
+    assert(!state.accept(state.generation(),22000000));
+    assert(!state.accept(state.generation(),22000000));
+    assert(state.accept(state.generation(),10010000));
+    state.replace(10000000);
+    state.update(10400000);
+    assert(state.accept(state.generation(),10400000));
+    state.replace(10000000);
+    assert(!state.accept(state.generation(),10500000));
+    state.request(20000000);
+    assert(state.takeRequest(true)==20000000);
+}
+
 int main(){
+    testLateSeekRecovery();
     testResumeAtVisiblePosition();
     testDecoderPriority();
     testIrregularTimestamps();

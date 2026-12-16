@@ -1,6 +1,7 @@
 #pragma once
 #include <algorithm>
 #include <cstdint>
+#include <cstdlib>
 #include <stdexcept>
 #include <optional>
 #include <utility>
@@ -37,6 +38,16 @@ class Timeline {
     bool resumeFromOutput=false;
     int64_t periodUs=0;
     std::optional<int64_t> requested;
+    std::optional<int64_t> lateFrame;
+
+    bool followsSeek(int64_t pts){
+        if(pts<target-1000)return false;
+        const auto tolerance=std::max<int64_t>(250000,periodUs+3000);
+        if(pts-target<=tolerance)return true;
+        if(cursor>target && std::abs(pts-cursor)<=tolerance)return true;
+        auto prior=std::exchange(lateFrame,pts);
+        return prior && pts>*prior && pts-*prior<=tolerance;
+    }
 public:
     Timeline(int64_t start,int64_t end):lower(start),upper(end),cursor(start),target(start){
         if(start<0 || (end && end<=start) || (!end && start))throw std::invalid_argument("window");
@@ -54,7 +65,7 @@ public:
     void cadence(int64_t nanoseconds){periodUs=nanoseconds/1000;}
     void request(int64_t targetUs){requested=targetUs;}
     std::optional<int64_t> takeRequest(bool loaded){
-        if(!loaded||state!=State::Running)return {};
+        if(!loaded || (state!=State::Running && !(state==State::Restarted && lateFrame)))return {};
         return std::exchange(requested,std::nullopt);
     }
     bool hasRequest()const{return requested.has_value();}
@@ -79,6 +90,7 @@ public:
         resumeFromOutput=false;
         target=cursor=clamp(value);
         last=-1;
+        lateFrame.reset();
         state=State::Restarted;
     }
     int64_t seekTo(int64_t value){
@@ -90,10 +102,7 @@ public:
     void restart(){if(state==State::Seeking)state=State::Restarted;}
     bool accept(uint64_t batch,int64_t pts){
         if(batch!=epoch||state==State::Closed||waiting()||!contains(pts)||pts<=last)return false;
-        if(state==State::Restarted && target>0){
-            const auto tolerance=std::max<int64_t>(250000,periodUs+3000);
-            if(pts<target-1000 || pts-target>tolerance)return false;
-        }
+        if(state==State::Restarted && target>0 && !followsSeek(pts))return false;
         last=pts;
         state=State::Running;
         return true;
