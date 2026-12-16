@@ -2,10 +2,14 @@ package local.flowtv.player;
 
 import java.io.ByteArrayOutputStream;
 import java.io.Closeable;
+import java.io.EOFException;
 import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
+import java.net.ProtocolException;
+import java.net.SocketTimeoutException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
@@ -13,6 +17,8 @@ import java.security.MessageDigest;
 import java.security.cert.CertificateException;
 import java.security.cert.X509Certificate;
 import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLHandshakeException;
+import javax.net.ssl.SSLPeerUnverifiedException;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.X509TrustManager;
 
@@ -20,6 +26,35 @@ final class Exchange implements Closeable {
     private final LaunchLink launch;
     private final SSLSocket socket;
     private static final int TIMEOUT = 12000;
+    private static final int SIGNAL_TIMEOUT = 3000;
+    private static final int MAX_ATTEMPTS = 3;
+
+    interface Request<T> {
+        T send() throws IOException, GeneralSecurityException;
+    }
+
+    static boolean transientFailure(IOException error) {
+        return !(error instanceof ProtocolException || error instanceof SSLHandshakeException ||
+                error instanceof SSLPeerUnverifiedException ||
+                error instanceof InterruptedIOException && !(error instanceof SocketTimeoutException));
+    }
+
+    static <T> T retry(Request<T> request) throws IOException, GeneralSecurityException {
+        for (int attempt=1;;attempt++) {
+            if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException();
+            try {
+                return request.send();
+            } catch (IOException error) {
+                if (!transientFailure(error) || attempt>=MAX_ATTEMPTS) throw error;
+            }
+            try {
+                Thread.sleep(250L*attempt);
+            } catch (InterruptedException stopped) {
+                Thread.currentThread().interrupt();
+                throw new InterruptedIOException();
+            }
+        }
+    }
 
     private static final class Pin implements X509TrustManager {
         private final String expected;
@@ -48,9 +83,17 @@ final class Exchange implements Closeable {
     }
 
     void open(String method, String resource, int length) throws IOException {
+        open(method, resource, length, TIMEOUT);
+    }
+
+    void post(String resource, int length) throws IOException {
+        open("POST",resource,length,SIGNAL_TIMEOUT);
+    }
+
+    private void open(String method, String resource, int length, int timeout) throws IOException {
         URI url = URI.create(launch.base() + resource);
-        socket.connect(new InetSocketAddress(url.getHost(), url.getPort()), TIMEOUT);
-        socket.setSoTimeout(TIMEOUT);
+        socket.connect(new InetSocketAddress(url.getHost(), url.getPort()), timeout);
+        socket.setSoTimeout(timeout);
         socket.startHandshake();
         String headers = method + " " + url.getRawPath() + " HTTP/1.1\r\nHost: " + url.getAuthority()
                 + "\r\nContent-Length: " + length + "\r\nConnection: close\r\n\r\n";
@@ -75,37 +118,46 @@ final class Exchange implements Closeable {
         ByteArrayOutputStream data = new ByteArrayOutputStream();
         while (data.size() < 2048) {
             int b = in.read();
-            if (b == '\r' && in.read() == '\n') return data.toString("US-ASCII");
-            if (b < 32 || b > 126) throw new IOException();
+            if (b<0) throw new EOFException();
+            if (b == '\r') {
+                int next=in.read();
+                if (next<0) throw new EOFException();
+                if (next=='\n') return data.toString("US-ASCII");
+            }
+            if (b < 32 || b > 126) throw new ProtocolException();
             data.write(b);
         }
-        throw new IOException();
+        throw new ProtocolException();
     }
 
     static byte[] response(InputStream in, int expected) throws IOException {
-        if (!line(in).startsWith("HTTP/1.1 " + expected + " ")) throw new IOException();
+        String status=line(in);
+        if (!status.startsWith("HTTP/1.1 " + expected + " ")) {
+            if (status.matches("HTTP/1\\.1 (408|429|50[0234]) .*")) throw new IOException();
+            throw new ProtocolException();
+        }
         int length = -1;
         for (int i = 0; i < 32; i++) {
             String row = line(in);
             if (row.isEmpty()) {
                 if (expected == 204 && length <= 0) return new byte[0];
-                if (length <= 0 || expected != 200) throw new IOException();
+                if (length <= 0 || expected != 200) throw new ProtocolException();
                 byte[] data = new byte[length];
                 new java.io.DataInputStream(in).readFully(data);
                 return data;
             }
             int colon = row.indexOf(':');
-            if (colon < 1) throw new IOException();
+            if (colon < 1) throw new ProtocolException();
             String key = row.substring(0, colon);
-            if (key.equalsIgnoreCase("Transfer-Encoding") || key.equalsIgnoreCase("Location")) throw new IOException();
+            if (key.equalsIgnoreCase("Transfer-Encoding") || key.equalsIgnoreCase("Location")) throw new ProtocolException();
             if (key.equalsIgnoreCase("Content-Length")) {
                 String value = row.substring(colon + 1).trim();
-                if (length >= 0 || !value.matches("[0-9]{1,5}")) throw new IOException();
+                if (length >= 0 || !value.matches("[0-9]{1,5}")) throw new ProtocolException();
                 length = Integer.parseInt(value);
-                if (length > 32768) throw new IOException();
+                if (length > 32768) throw new ProtocolException();
             }
         }
-        throw new IOException();
+        throw new ProtocolException();
     }
     public void close() throws IOException { socket.close(); }
 }

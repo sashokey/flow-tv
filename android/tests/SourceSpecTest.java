@@ -13,6 +13,14 @@ public final class SourceSpecTest {
         } catch (SecurityException expected) {}
     }
     public static void main(String[] args) throws Exception {
+        SourceSpec.Lease lease=new SourceSpec.Lease(0);
+        java.io.IOException lost=new java.io.EOFException();
+        if (lease.expired(lost,20000000000L) || lease.expired(lost,40000000000L) ||
+                !lease.expired(lost,60000000000L)) throw new AssertionError("heartbeat grace");
+        lease.confirm(50000000000L);
+        if (lease.expired(lost,70000000000L) ||
+                !lease.expired(new java.net.ProtocolException(),70000000000L))
+            throw new AssertionError("heartbeat reset or denial");
         byte[] data = Files.readAllBytes(Path.of(args[0]));
         String session = LaunchLink.encode(Arrays.copyOfRange(data, 1, 17));
         SourceSpec.Metadata info = SourceSpec.decode(data, session);

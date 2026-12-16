@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.security.GeneralSecurityException;
 import java.util.Base64;
 import java.util.StringJoiner;
+import java.util.concurrent.TimeUnit;
 
 final class SourceSpec implements AutoCloseable {
     private static final String[] TYPES = {"video/x-matroska", "video/mp4", "video/webm",
@@ -22,6 +23,18 @@ final class SourceSpec implements AutoCloseable {
     final long end;
     private final LaunchLink launch;
     private final String resource;
+    private final Lease lease = new Lease(System.nanoTime());
+
+    static final class Lease {
+        private static final long GRACE = TimeUnit.SECONDS.toNanos(60);
+        private long confirmed;
+
+        Lease(long now) { confirmed = now; }
+        void confirm(long now) { confirmed = now; }
+        boolean expired(IOException error,long now) {
+            return !Exchange.transientFailure(error) || now-confirmed>=GRACE;
+        }
+    }
 
     static final class Metadata {
         final String proof, mime, resource, digest;
@@ -69,13 +82,19 @@ final class SourceSpec implements AutoCloseable {
     }
 
     static SourceSpec resolve(LaunchLink link, byte[] proof, File cache) throws GeneralSecurityException, IOException {
-        if (link.action != LaunchLink.PLAY) throw new SecurityException();
+        if (link.action != LaunchLink.PLAY || proof.length != 32) throw new SecurityException();
+        Response response = Exchange.retry(() -> metadata(link,proof));
+        return new SourceSpec(link,response.info(),response.certificate(),cache);
+    }
+
+    private record Response(Metadata info, byte[] certificate) {}
+
+    private static Response metadata(LaunchLink link,byte[] proof) throws GeneralSecurityException,IOException {
         try (Exchange channel = new Exchange(link)) {
-            if (proof.length != 32) throw new SecurityException();
-            channel.open("POST", "metadata", proof.length);
+            channel.post("metadata", proof.length);
             channel.send(proof);
             Metadata info = decode(channel.receive(200), link.session);
-            return new SourceSpec(link, info, channel.certificate(), cache);
+            return new Response(info,channel.certificate());
         }
     }
 
@@ -101,17 +120,23 @@ final class SourceSpec implements AutoCloseable {
     }
 
     void started() throws IOException, GeneralSecurityException {
-        signal("started");
+        Exchange.retry(() -> signal("started"));
+        lease.confirm(System.nanoTime());
     }
 
     void heartbeat() throws IOException, GeneralSecurityException {
-        signal("heartbeat");
+        try {
+            Exchange.retry(() -> signal("heartbeat"));
+            lease.confirm(System.nanoTime());
+        } catch (IOException error) {
+            if (lease.expired(error,System.nanoTime())) throw error;
+        }
     }
 
-    private void signal(String event) throws IOException, GeneralSecurityException {
+    private byte[] signal(String event) throws IOException, GeneralSecurityException {
         try (Exchange channel = new Exchange(launch)) {
-            channel.open("POST", resource + "/" + event, 0);
-            channel.receive(204);
+            channel.post(resource + "/" + event, 0);
+            return channel.receive(204);
         }
     }
 
