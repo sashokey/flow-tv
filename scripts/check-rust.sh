@@ -1,5 +1,7 @@
 set -euo pipefail
 . "$(dirname "$0")/native-env.sh" "$1"
+python3 -B -Werror "${root}/scripts/quality.py" "${out}" toolchain
+python3 -B -Werror "${root}/scripts/quality.py" "${out}" crates
 export DYLD_FALLBACK_LIBRARY_PATH="${out}/tools/lib"
 export FLOW_GLES="${out}/port/engine/crates/svpflow2/src/gles.rs"
 cd "${root}"

@@ -6,6 +6,7 @@ libs="$2/lib/armeabi-v7a"
 mkdir -p "${libs}" "$2/assets"
 python3 -B -Werror "${root}/opensvpflow/render.py" "${out}"
 python3 -B -Werror "${root}/scripts/verify-engine.py" release "${out}"
+python3 -B -Werror "${root}/scripts/quality.py" "${out}" toolchain
 header=$(python3 -B -Werror "${root}/scripts/quality.py" "$3" jni)
 compile_cpp "${target}-clang++" -include "${header}" -O3 -mfpu=neon -fPIC -shared -static-libstdc++ -Wl,--no-undefined \
     -Wl,-z,max-page-size=16384 -ffile-prefix-map="${root}"=. \

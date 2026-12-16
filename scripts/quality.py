@@ -2,10 +2,11 @@ from pathlib import Path
 import os
 import shutil
 import sys
+import tarfile
 import tempfile
 import zipfile
 
-from inputs import LOCK, ROOT, check, inspect_zip, unpack
+from inputs import LOCK, ROOT, check, inspect_zip, safe_member, unpack
 
 WHEELS = ("mypy", "mypy_extensions", "typing_extensions", "pathspec", "librt", "ast_serialize")
 
@@ -50,6 +51,53 @@ def verify_go(out: Path) -> None:
         check(out / "tools/bin" / name, LOCK["analyzers"][name])
 
 
+def verify_toolchain(out: Path) -> None:
+    tools = out / "tools"
+    for relative, expected in LOCK["nativeFiles"].items():
+        tool = tools / relative
+        target = tool.resolve()
+        if not target.is_relative_to(tools.resolve()):
+            raise ValueError(relative)
+        check(target, expected)
+        if tool.parent.name == "bin":
+            selected = shutil.which(tool.name)
+            if not selected or Path(selected).resolve() != target:
+                raise ValueError(tool.name)
+    for name in ("RUSTC", "RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER", "CARGO_BUILD_RUSTC",
+                 "CARGO_BUILD_RUSTC_WRAPPER", "CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER"):
+        if os.environ.get(name):
+            raise ValueError(name)
+
+
+def verify_crate(archive: Path, source: Path) -> None:
+    check(archive, LOCK["crates"][archive.name])
+    expected = {source / ".cargo-ok"}
+    with tarfile.open(archive) as package:
+        for entry in package:
+            if entry.isdir():
+                continue
+            relative = Path(entry.name)
+            safe_member(relative)
+            if not entry.isfile() or relative.parts[0] != source.name:
+                raise ValueError(entry.name)
+            path = source.parent / relative
+            content = package.extractfile(entry)
+            if content is None or path.is_symlink() or path.read_bytes() != content.read():
+                raise ValueError(entry.name)
+            expected.add(path)
+    if {p for p in source.rglob("*") if p.is_symlink() or not p.is_dir()} != expected:
+        raise ValueError(source.name)
+
+
+def verify_crates(out: Path) -> None:
+    registry = out / "cargo/registry"
+    archives = sorted(registry.glob("cache/*/*.crate"))
+    if [p.name for p in archives] != sorted(LOCK["crates"]):
+        raise ValueError("Cargo registry inventory")
+    for archive in archives:
+        verify_crate(archive, registry / "src" / archive.parent.name / archive.stem)
+
+
 def verify(out: Path) -> None:
     for script in ("scripts/python-check.sh", "scripts/python_policy.py", "scripts/lint.sh"):
         check(Path(script), LOCK["patchTools"][script])
@@ -83,6 +131,10 @@ if __name__ == "__main__":
     elif sys.argv[2:] == ["native"]:
         script = "scripts/native-warnings.sh"
         check(ROOT / script, LOCK["patchTools"][script])
+    elif sys.argv[2:] == ["toolchain"]:
+        verify_toolchain(output)
+    elif sys.argv[2:] == ["crates"]:
+        verify_crates(output)
     elif sys.argv[2:] == ["jni"]:
         header = output / "local_flowtv_player_Player.h"
         check(header, LOCK["jni"])

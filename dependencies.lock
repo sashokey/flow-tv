@@ -334,19 +334,19 @@
     "patches/gles.rs.sed": "b9f31b04d959a6173166afdd5a1029cc60e66c65ef0aa11135b210f4ebc356b5",
     "patches/lib.rs.sed": "a95f270b1f407136235072d28e0c61128bd46497e782c575bcec485c2a9259e6",
     "patches/reference.rs.sed": "c43dd0e2e502dd1251ef98152f20a271dbc12001cb02abaa47a048d97c3755ff",
-    "scripts/link-player.sh": "e2b015b6cf3bf6c797d6bb210fafa48c129e1b9610ed5eccf17c36ebbf781fd3",
+    "scripts/link-player.sh": "1f7f7fae0f27ace5524ea1fd9dff6620f0572ed2b904480721ab9ad9c8cff556",
     "scripts/patch_project.py": "5a2766817f8274bc15a72444135221f7f6692df403003235106c82dd4e1d68b9",
     "scripts/transform.sh": "475826f346bbb2a6d3ddf3f0cbe050af22057c93ea11ebbeb9b7cc3a87459c72",
     "scripts/verify-engine.py": "95ec81e27415664017423620db019c11b55fc729a272d26080bb515d18a15f72",
     "scripts/rust_checks.py": "eef36fec3333445371836252fe541e0bfdb6f690ca4c024562d9de0da7c64c69",
     "scripts/shaders.py": "fbc53cfe2442f22c73780489261ae7f733aaae7adc37ee6454c9932d5831d6e3",
-    "scripts/inputs.py": "db1228db8bc760e4b82b7b6a16fcc5460073e95bbb952246600383dc0eb58acb",
-    "scripts/build-engine.sh": "61f4252f54520db2915453c900d48bb9784f5cbdf57632ad34154a7ecc10555f",
-    "scripts/quality.py": "cece02e494f2dde7bd1c5650d8cddae5bd032617b4032ff615ded3a4ce13af63",
+    "scripts/inputs.py": "6885a16b28d97cb74965dc9903b3a1d9a1ebe12df650f6e9c98f2f2e2cafecda",
+    "scripts/build-engine.sh": "68f3662bc36ebf4b34744a92f2ce04c9de377a677b39fb3dd15d6b1549fa4238",
+    "scripts/quality.py": "fd801490a001d6b2464ed1b06692a95e45e2713383d57d5a5747194ac9acc73f",
     "scripts/java-check.sh": "518e7c98d644e2044f5228b72fcd5abb43ff567f8f51fba966869a841c83fc22",
     "scripts/android.astub": "fabeb3dce3673eb24dee6ce6be5a80120671450ba0757a18dee254938dda5d86",
     "scripts/native-warnings.sh": "1b2db12495b2f58e0b7fe5dc895f76fc4789f9e490a9342f4ea6070c3874600f",
-    "scripts/check-rust.sh": "bbfa2a8d84998eed42dcc7c2ef278644360df544f9a917ddb8acbbf75e84d25d",
+    "scripts/check-rust.sh": "ff1cee6ee0c3a95d651f55fb618afdfe9bcd69fbaff5ec52c85ec84bb594f97b",
     "scripts/python_policy.py": "4bdfa521ac05bb9171dc5468e6a4eb94497b3ce2f72412a9da430dab84186ea7",
     "scripts/python-check.sh": "992f8efa1ea187af5a83dd7bda877e7a1540011d32276e45d8aca8959cae3bd8",
     "scripts/validation.py": "2798342f46c9dc036a16bbd7d05cbb8ebc6aba74a1591328b5fc58824bd703d5",
@@ -361,7 +361,12 @@
     "scripts/test-deps.sh": "fe39ebb04ad156f6e887de657a32f7beca2aef165a2b54da70b11b6e3b54237e",
     "scripts/cgo-clang.sh": "4dc1d331102b582101868b02a085462e5648341cc0c143393ca7811acec2dcd3",
     "scripts/mac-env.sh": "d1119e4c99742c6ed97f3a1688f53fc534968149565d20e05b32dc85863a53d3",
-    "scripts/verify-packages.sh": "828d545ec049cc42c8bde70f84fc0f9fb56555d4cb15a17227b39473fcd3b261"
+    "scripts/verify-packages.sh": "828d545ec049cc42c8bde70f84fc0f9fb56555d4cb15a17227b39473fcd3b261",
+    "scripts/native-env.sh": "b612ab8da602fedafbf6d3a83b18680f526dc4f3322834f4c2f13af082d9f10b",
+    "scripts/host-env.sh": "20fc0eb249efcd85a4f8eac88e78f45b80b245b5d3d71e808df950f6557ea791",
+    "scripts/release.sh": "11b17088cf02c179deba6b1ff0c608704b60959c40108e6c68abebee77b5c40c",
+    "scripts/fetch.sh": "9116789b9574ec6fc183e1a4f9bc59192635695431280aeb13357f1b19b22cdd",
+    "scripts/build-deps.sh": "47adf512706369a4db758d08459665f933627706900bff35c4f48998fbb9bcac"
   },
   "release": {
     "render/flow_shader.h": "25c32dedc3355aebd4f6c78243d2a131f4c518df25bc2711fdc127b8f4057471"
@@ -401,7 +406,8 @@
     "mypy": "2.4.1",
     "xcodeBuild": "27C47",
     "checker": "4.5.0",
-    "golangci-lint": "2.16.0"
+    "golangci-lint": "2.16.0",
+    "jdkDistribution": "Temurin 27.0.1.1+4"
   },
   "resolved_patches": {
     "gles.rs": "f392749cff5fe61cfa0552b36b62d2b801b434cea46fe30e889f6d2fd599eb94",
@@ -439,7 +445,12 @@
     "android-37.0/apksigner": "b47549e373b895ce6ca620d0c7887e674d9615ffa837a86ac601dcfd04adb0f0",
     "android-37.0/zipalign": "6d99a9d16c7116850414910b04cffd5ba3aaff86db7a6346179d678abe6d25d1",
     "android-37.0/lib/d8.jar": "a26ee56252adcff6752c379ae255a0ad538ebec60189e078ec6855487107637d",
-    "android-37.0/lib/apksigner.jar": "2defad215d7ff52968a409cde528cdaef7918b115e276b8e3378ca7a178e4180"
+    "android-37.0/lib/apksigner.jar": "2defad215d7ff52968a409cde528cdaef7918b115e276b8e3378ca7a178e4180",
+    "go/pkg/tool/darwin_arm64/vet": "7a301b3329d8127206b05d81a61733181ee216a39e88d0c836533ee9722204fa",
+    "go/pkg/tool/darwin_arm64/asm": "af2a7b00dddcfb15821d79bfcdef715c849b3b9d332d3eb8c945666c619a1b5e",
+    "go/pkg/tool/darwin_arm64/compile": "d6b1eb09e615ed594fd0eee0c4cc5ab2f600f934d0d72193e1ebbee37f6a0bdc",
+    "go/pkg/tool/darwin_arm64/link": "8bed2a70e342557a92aaa600d362e9167caaa2d582f5a8da5a99735091610972",
+    "go/pkg/tool/darwin_arm64/cgo": "d1443cc42dc71e4eca48f7e39bcc0867bad1f17247adeeb5fb16accf2561bd03"
   },
   "javaFiles": {
     "bin/javac": "ab3b9cb96c6834ccccda78e0aaa27f83f9c697372b6e531d3437cfaed0d566d8",
@@ -455,5 +466,24 @@
     "mac/cmd/checktypes/main.go": "2107be9c1ddfbf0222f5007581db7b9f1de2467d00961db6e22d88001f912961",
     "mac/cmd/checktypes/inferred.go": "2922160fef248fdf7027a3768bccbd6d8e8d247cee899e5c5e47c137f3c8e3f1"
   },
-  "jni": "ec4b2ecf097e1ba10c0ecea0ea82f5ad7c0d8c9df2c8d87ed803b069206670ea"
+  "jni": "ec4b2ecf097e1ba10c0ecea0ea82f5ad7c0d8c9df2c8d87ed803b069206670ea",
+  "nativeFiles": {
+    "bin/cargo": "432da83b271c72c79fcb29a09d71a29f1fc6e7ccb09253545b7b0e1175908808",
+    "bin/cargo-clippy": "89f22e83b7530e161335f56c324c58f923a94cec3bda4b55526bb8d1a4ccd104",
+    "bin/rustc": "e0dcbc50f9763a8e66cc16316bf6d70193897fa7059573f6fbedc5d4fad47359",
+    "bin/clippy-driver": "47a64d7aebc87cabc5b0547d7eb84a8e201120a37cf405e24b6682637a314127",
+    "bin/ninja": "78db38d68dde4904f4a7a9cae2dfd0ef47f5f00e2ec88462b0f24d85ac610586",
+    "bin/meson": "68f42ce54a3073c1fc3582b6777af09b39d232c3f866625a21360a80e891a387",
+    "android-ndk-r30/toolchains/llvm/prebuilt/darwin-x86_64/bin/clang": "c0e374575e7ae1172da8324a1e875fe72ca1fdcb3d57bd5f6211e1ab581a5c27",
+    "android-ndk-r30/toolchains/llvm/prebuilt/darwin-x86_64/bin/clang++": "c0e374575e7ae1172da8324a1e875fe72ca1fdcb3d57bd5f6211e1ab581a5c27",
+    "android-ndk-r30/toolchains/llvm/prebuilt/darwin-x86_64/bin/armv7a-linux-androideabi34-clang": "f85f1941ed224402d9aa847fa1c22cb7a179c8e70df2f7e273274ac19477aa0f",
+    "android-ndk-r30/toolchains/llvm/prebuilt/darwin-x86_64/bin/armv7a-linux-androideabi34-clang++": "7e7104d49bf4d8a5e9efb3384a2dca0d49125f0cdc5f9799505aad99e3f0fbf0",
+    "android-ndk-r30/toolchains/llvm/prebuilt/darwin-x86_64/bin/ld.lld": "337754c1abcb60c17cae7a94ab6c2c40c1d0a5998e9e701c0e73d73285a8ac61",
+    "android-ndk-r30/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-ar": "022b8bc62d328cb1299e47602c27b8bf779329921294c9d1dbeeda12470fef44",
+    "android-ndk-r30/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-nm": "264eda2db9dce9c1de71a51d20d8d9396178a7048845763826bac85f0bf65769",
+    "android-ndk-r30/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-ranlib": "022b8bc62d328cb1299e47602c27b8bf779329921294c9d1dbeeda12470fef44",
+    "android-ndk-r30/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-readelf": "a052a5cbed15a5d4127253ab73d114dc572b2dd818141b82fbd1321392dfb25a",
+    "android-ndk-r30/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-strip": "c0aaf0350bf35742bf978d78a16fc10c195cdaa57e09148904164d30a8e33fa0",
+    "lib/librustc_driver-97877d6cb8c2c408.dylib": "0921190812a701e4c9fe074c39771790869f6ba7560f955aac169282d3169d18"
+  }
 }

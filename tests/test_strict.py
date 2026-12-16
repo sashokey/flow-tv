@@ -520,6 +520,35 @@ class NullProbe {
         self.assertNotEqual(weakened.returncode, 0)
         self.assertIn("check-rust.sh", weakened.stderr)
 
+    def test_modified_cargo_inputs(self) -> None:
+        registry = self.base / "cargo/registry"
+        for folder in ("cache", "src"):
+            shutil.copytree(OUT / "cargo/registry" / folder, registry / folder)
+        command = (sys.executable, "-B", "scripts/quality.py", self.base, "crates")
+        control = self.execute(*command)
+        self.assertEqual(control.returncode, 0, control.stderr)
+        for path in (next(registry.glob("cache/*/*.crate")), next(registry.glob("src/*/*/src/lib.rs"))):
+            with self.subTest(path=path.name):
+                original = path.read_bytes()
+                path.write_bytes(b"changed")
+                result = self.execute(*command)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(path.name, result.stderr)
+                path.write_bytes(original)
+
+    def test_shadow_native_compiler(self) -> None:
+        (self.base / "tools").symlink_to(OUT / "tools", target_is_directory=True)
+        for name in ("cargo", "rustc", "clang++"):
+            with self.subTest(tool=name):
+                binary = self.base / name
+                binary.write_bytes(b"wrong tool")
+                binary.chmod(0o755)
+                command = '. scripts/native-env.sh "$1"; export PATH="$1:$PATH"; python3 -B scripts/quality.py "$1" toolchain'
+                result = self.execute("bash", "-ec", command, "test", self.base)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(name, result.stderr)
+                binary.unlink()
+
     def test_rust_target(self) -> None:
         for folder in ("src", "cargo", "tools"):
             (self.base / folder).symlink_to(OUT / folder, target_is_directory=True)

@@ -1,6 +1,8 @@
 set -euo pipefail
 export PYTHONWARNINGS=error
 . "$(dirname "$0")/native-env.sh" "$1"
+python3 -B -Werror "${root}/scripts/quality.py" "${out}" toolchain
+python3 -B -Werror "${root}/scripts/quality.py" "${out}" crates
 bash "${root}/scripts/python-check.sh" "${out}"
 bash "${root}/scripts/transform.sh" "${out}/src/osvp" "${out}/port"
 python3 -B -Werror "${root}/scripts/verify-engine.py" shaders "${out}"

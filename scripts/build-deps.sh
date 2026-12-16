@@ -1,6 +1,7 @@
 set -euo pipefail
 export PYTHONWARNINGS=error
 . "$(dirname "$0")/native-env.sh" "$1"
+python3 -B -Werror "${root}/scripts/quality.py" "${out}" toolchain
 src="${out}/src"
 build="${out}/native"
 mkdir -p "${build}" "${out}/stock" "${out}/dist" "${prefix}"
