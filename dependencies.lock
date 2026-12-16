@@ -263,7 +263,7 @@
   },
   "generated": {
     "flow_shader.h": "52cb4bb15ade5b0e70852ea8c0e4b71ee4d4c850fffcff64af17f70fabafa86c",
-    "gles.rs": "aa3fd2f0149c9848ef5f88614eaf46b94753e1f10eab6ef5f8948060bd17bb61",
+    "gles.rs": "9c1fc24afd15b80294177bfed98abf70571c5facc78c6d3dca2ee79e01a99e4a",
     "lib.rs": "39bf8e9185d12f6401aaa4bb0369fe4c58514217df27a1ca83277fc2a447f05c",
     "reference.rs": "43b6b41bff1e46c3c7e573e85deeb96b49475e6b7a14d589f5fef9ea7a0cf437"
   },
@@ -331,7 +331,7 @@
     "opensvpflow/shader.sh": "dbab7a1f186340078a5176dd0871fd3b32f01f9a0275e63c1df5c9d81b5587d0",
     "opensvpflow/synthesis.glsl": "3c6786e40500054507b3a4c0078f367c23442db1b74d29e01fd092d455d58753",
     "patches.py": "3e70cd87f327cc983bf5840ae71cd5b68eede93ed524f62d77f59db21054e18d",
-    "patches/gles.rs.sed": "ae56e592de190f507af5a4021b34b7c862fdae0b85a5bb7c0928e85957ef5c08",
+    "patches/gles.rs.sed": "b9f31b04d959a6173166afdd5a1029cc60e66c65ef0aa11135b210f4ebc356b5",
     "patches/lib.rs.sed": "a95f270b1f407136235072d28e0c61128bd46497e782c575bcec485c2a9259e6",
     "patches/reference.rs.sed": "c43dd0e2e502dd1251ef98152f20a271dbc12001cb02abaa47a048d97c3755ff",
     "scripts/link-player.sh": "e2b015b6cf3bf6c797d6bb210fafa48c129e1b9610ed5eccf17c36ebbf781fd3",
@@ -346,7 +346,7 @@
     "scripts/java-check.sh": "518e7c98d644e2044f5228b72fcd5abb43ff567f8f51fba966869a841c83fc22",
     "scripts/android.astub": "fabeb3dce3673eb24dee6ce6be5a80120671450ba0757a18dee254938dda5d86",
     "scripts/native-warnings.sh": "1b2db12495b2f58e0b7fe5dc895f76fc4789f9e490a9342f4ea6070c3874600f",
-    "scripts/check-rust.sh": "125a87025b21ba67d6d5ae1e9b0d7fd12ceacc004842432ffdac38dee6e63ef3",
+    "scripts/check-rust.sh": "bbfa2a8d84998eed42dcc7c2ef278644360df544f9a917ddb8acbbf75e84d25d",
     "scripts/python_policy.py": "4bdfa521ac05bb9171dc5468e6a4eb94497b3ce2f72412a9da430dab84186ea7",
     "scripts/python-check.sh": "992f8efa1ea187af5a83dd7bda877e7a1540011d32276e45d8aca8959cae3bd8",
     "scripts/validation.py": "2798342f46c9dc036a16bbd7d05cbb8ebc6aba74a1591328b5fc58824bd703d5",
@@ -404,7 +404,7 @@
     "golangci-lint": "2.16.0"
   },
   "resolved_patches": {
-    "gles.rs": "9d9c89bcf02d293b9b75afdf48253b200aa0587ec2fdb1e54c070459b78a95fd",
+    "gles.rs": "f392749cff5fe61cfa0552b36b62d2b801b434cea46fe30e889f6d2fd599eb94",
     "lib.rs": "a95f270b1f407136235072d28e0c61128bd46497e782c575bcec485c2a9259e6",
     "reference.rs": "c43dd0e2e502dd1251ef98152f20a271dbc12001cb02abaa47a048d97c3755ff"
   },
@@ -418,7 +418,7 @@
   },
   "unsafeReviews": {
     "gles.rs": {
-      "sha256": "bfa318e957fad7e4e1cb9a9e1ca537417d7ff921459bbfe0f844f14916237065",
+      "sha256": "20cbdafd7a8daac837981f7244ec698608952d2af0eff9cf1304a46589149726",
       "reason": "Unique C exports match flow.h. The caller supplies a live Warp and a matching callback. It copies job buffers synchronously before their owners drop.",
       "spans": "20-20 64-64 65-73 71-71",
       "stock": ""

@@ -11,6 +11,21 @@ checks=(
     --force-warn clippy::as_ptr_cast_mut --force-warn clippy::transmute_ptr_to_ptr
     --force-warn clippy::multiple_unsafe_ops_per_block --force-warn clippy::allow_attributes
     --force-warn clippy::unchecked_time_subtraction
+    --force-warn clippy::dbg_macro --force-warn clippy::todo
+    --force-warn clippy::unimplemented --force-warn clippy::print_stderr
+    --force-warn clippy::print_stdout --force-warn clippy::mem_forget
+    --force-warn clippy::lossy_float_literal --force-warn clippy::float_cmp_const
+    --force-warn clippy::fn_to_numeric_cast_any --force-warn clippy::mixed_read_write_in_expression
+    --force-warn clippy::mutex_atomic --force-warn clippy::rc_mutex
+    --force-warn clippy::exit --force-warn clippy::string_slice
+    --force-warn clippy::suspicious_xor_used_as_pow --force-warn clippy::transmute_undefined_repr
+    --force-warn clippy::transmute_bytes_to_str --force-warn clippy::transmute_ptr_to_ref
+    --force-warn clippy::unnecessary_safety_comment --force-warn clippy::unnecessary_safety_doc
+    --force-warn clippy::infinite_loop --force-warn clippy::let_underscore_must_use
+    --force-warn unused-results --force-warn unused-lifetimes
+    --force-warn unused-qualifications --force-warn non-ascii-idents
+    --force-warn ffi-unwind-calls --force-warn unsafe-attr-outside-unsafe
+    --force-warn unreachable-pub --force-warn unnameable-types
     --force-warn unsafe-op-in-unsafe-fn --force-warn unsafe-code
 )
 case "$2" in

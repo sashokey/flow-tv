@@ -501,6 +501,8 @@ class NullProbe {
         self.assertEqual(control.returncode, 0, control.stderr)
         original = source.read_text()
         for defect, diagnostic in (
+            ("pub fn probe(x: u32) -> u32 { dbg!(x) }", "dbg_macro"),
+            ("pub fn incomplete() { todo!() }", "todo"),
             ("pub fn narrow(x: u64) -> u8 { x as u8 }", "cast_possible_truncation"),
             ("#[allow(dead_code)]\nfn hidden() {}", "allow_attributes"),
             ("pub unsafe fn read(p: *const u8) -> u8 { *p }", "unsafe_op_in_unsafe_fn"),

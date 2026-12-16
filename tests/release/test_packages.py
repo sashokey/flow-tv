@@ -23,7 +23,7 @@ def execute(*command: str | Path) -> bytes:
 
 
 def check_version(info: dict[str, object]) -> None:
-    if (info["CFBundleVersion"],info["CFBundleShortVersionString"]) != ("1.11.8","1.11.8"):
+    if (info["CFBundleVersion"],info["CFBundleShortVersionString"]) != ("1.11.9","1.11.9"):
         raise ValueError("version")
 
 
