@@ -348,7 +348,7 @@
     "scripts/native-warnings.sh": "38d2c1e749dd3815e6fee77c1fb79380bc0807016853d4a2d7308bd448e839a6",
     "scripts/check-rust.sh": "125a87025b21ba67d6d5ae1e9b0d7fd12ceacc004842432ffdac38dee6e63ef3",
     "scripts/python_policy.py": "4bdfa521ac05bb9171dc5468e6a4eb94497b3ce2f72412a9da430dab84186ea7",
-    "scripts/python-check.sh": "e884500124bc7bb3735957578b5886c126a21e179cf47f06cd1307d4b8b5c179",
+    "scripts/python-check.sh": "992f8efa1ea187af5a83dd7bda877e7a1540011d32276e45d8aca8959cae3bd8",
     "scripts/validation.py": "2798342f46c9dc036a16bbd7d05cbb8ebc6aba74a1591328b5fc58824bd703d5",
     "scripts/lint.sh": "6e512f017a8496fd3c06871c733f53ef8dcf17921f14462e7a8ab4329f49c816",
     "scripts/host_tools.py": "bc934556f2523027a226d2c555bad14339b1a0b5bad605199d6256b27746b02a",

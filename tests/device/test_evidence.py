@@ -3,11 +3,13 @@ import copy
 import hashlib
 import struct
 import unittest
+from typing import override
 from collections.abc import Callable
 from verify_timeline import Measurement, Provenance
 
 
 class Evidence(unittest.TestCase):
+    @override
     def setUp(self) -> None:
         for module in ("verify_timeline","verify_quality"):
             self.assertTrue(Path(__file__).with_name(module+".py").is_file(),module)

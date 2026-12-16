@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from typing import override
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from inputs import parse_lock
@@ -23,6 +24,7 @@ def ignored_metadata(directory: str, names: list[str]) -> set[str]:
 
 
 class StrictChecks(unittest.TestCase):
+    @override
     def setUp(self) -> None:
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -252,6 +254,8 @@ class NullProbe {
             ("tests", "import json\nvalue = json.loads('1')", "Expression has type"),
             ("android/tests", "import missing_external\ndef f(x: missing_external.Item) -> None: pass", "no-any-unimported"),
             ("mac/tests", "from typing import Any, Callable\ndef decorate(f: Callable[[], int]) -> Callable[[], Any]: return f\n@decorate\ndef get() -> int: return 1", "Type of decorated function contains type"),
+            ("tests", "def read(flag: bool) -> int:\n    if flag: count = 1\n    return count", "possibly-undefined"),
+            ("tests", "from typing import Literal\ndef parse(x: Literal[1, 2]) -> None:\n    match x:\n        case 1: pass", "exhaustive-match"),
             (".tools", "def hidden(x): return x", "no-untyped-def"),
         )
         for index, (folder, source, _) in enumerate(cases):

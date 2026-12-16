@@ -4,6 +4,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+from typing import override
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
@@ -11,6 +12,7 @@ import inputs
 
 
 class Members(unittest.TestCase):
+    @override
     def setUp(self) -> None:
         work = tempfile.TemporaryDirectory()
         self.addCleanup(work.cleanup)

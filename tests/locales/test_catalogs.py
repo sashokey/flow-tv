@@ -3,6 +3,7 @@ import sys
 from pathlib import Path
 import tempfile
 import unittest
+from typing import override
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -14,6 +15,7 @@ TAGS = set("en zh-Hans hi es fr bn pt id ru de ja".split())
 
 
 class Catalogs(unittest.TestCase):
+    @override
     def setUp(self) -> None:
         self.catalogs: dict[str, localize.Catalog] = {p.stem: localize.read_catalog(p) for p in (ROOT / "locales").glob("*.json")}
 

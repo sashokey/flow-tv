@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from typing import override
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 from inputs import parse_lock
@@ -25,6 +26,7 @@ def inventory(root: Path) -> dict[Path, str]:
 
 
 class Transform(unittest.TestCase):
+    @override
     def setUp(self) -> None:
         self.tool = ROOT / "scripts/transform.sh"
         self.assertTrue(self.tool.is_file())

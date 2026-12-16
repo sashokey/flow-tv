@@ -4,6 +4,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from typing import override
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from inputs import parse_lock
@@ -52,6 +53,7 @@ class HelpTests(unittest.TestCase):
 
 
 class LocalWorkflow(unittest.TestCase):
+    @override
     def setUp(self) -> None:
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -88,6 +90,7 @@ class LocalWorkflow(unittest.TestCase):
 
 
 class GeneratorTests(unittest.TestCase):
+    @override
     def setUp(self) -> None:
         sys.path.insert(0, str(ROOT))
         self.addCleanup(sys.path.remove, str(ROOT))

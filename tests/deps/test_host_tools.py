@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from typing import override
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 from inputs import parse_lock
@@ -16,6 +17,7 @@ CACHE = Path(os.environ.get("FLOW_CACHE", BUILD / "archives"))
 
 
 class HostTools(unittest.TestCase):
+    @override
     def setUp(self) -> None:
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
