@@ -19,6 +19,6 @@ d8 --release --min-api 34 --lib "${ANDROID_JAR}" --output "${dir}/dex" "${dir}"/
 bash scripts/link-player.sh "${out}" "${dir}/dex"
 (cd "${dir}/dex" && zip -q -X -r "${dir}/base.apk" classes.dex lib assets)
 zipalign -P 16 4 "${dir}/base.apk" "${dir}/aligned.apk"
-apksigner sign --ks "${FLOW_STORE}" --ks-key-alias flowtv --ks-pass "file:${FLOW_PASSWORD}" \
+apksigner -J-enable-native-access=ALL-UNNAMED -J-illegal-native-access=deny sign --ks "${FLOW_STORE}" --ks-key-alias flowtv --ks-pass "file:${FLOW_PASSWORD}" \
     --v4-signing-enabled false --out "${out}/FlowTV.apk" "${dir}/aligned.apk"
-apksigner verify --verbose "${out}/FlowTV.apk"
+apksigner -J-enable-native-access=ALL-UNNAMED -J-illegal-native-access=deny verify --verbose "${out}/FlowTV.apk"

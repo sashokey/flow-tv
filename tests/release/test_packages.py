@@ -23,7 +23,7 @@ def execute(*command: str | Path) -> bytes:
 
 
 def check_version(info: dict[str, object]) -> None:
-    if (info["CFBundleVersion"],info["CFBundleShortVersionString"]) != ("1.11.2","1.11.2"):
+    if (info["CFBundleVersion"],info["CFBundleShortVersionString"]) != ("1.11.3","1.11.3"):
         raise ValueError("version")
 
 
@@ -58,7 +58,7 @@ class Packages(unittest.TestCase):
 
     def test_signed_apk(self) -> None:
         self.assertTrue(APK.is_file())
-        result = execute("apksigner","verify","--verbose","--print-certs",APK).decode()
+        result = execute("apksigner","-J-enable-native-access=ALL-UNNAMED","-J-illegal-native-access=deny","verify","--verbose","--print-certs",APK).decode()
         digest = re.search("certificate SHA-256 digest: ([0-9a-f]{64})", result)
         if digest is None:
             self.fail("Missing signing certificate digest")

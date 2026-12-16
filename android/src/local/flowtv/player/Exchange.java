@@ -1,5 +1,6 @@
 package local.flowtv.player;
 
+import org.checkerframework.checker.nullness.qual.Nullable;
 import java.io.ByteArrayOutputStream;
 import java.io.Closeable;
 import java.io.EOFException;
@@ -63,7 +64,7 @@ final class Exchange implements Closeable {
         public void checkClientTrusted(X509Certificate[] chain, String auth) throws CertificateException {
             throw new CertificateException();
         }
-        public void checkServerTrusted(X509Certificate[] chain, String auth) throws CertificateException {
+        public void checkServerTrusted(X509Certificate @Nullable [] chain, String auth) throws CertificateException {
             if (chain == null || chain.length != 1) throw new CertificateException();
             chain[0].checkValidity();
             try {

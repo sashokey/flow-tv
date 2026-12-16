@@ -9,5 +9,5 @@ javac -J--add-exports=jdk.compiler/com.sun.tools.javac.{api,code,file,main,model
     -J--add-opens=jdk.compiler/com.sun.tools.javac.comp=ALL-UNNAMED \
     -processorpath "${cache}/checker-${version}.jar" \
     -processor org.checkerframework.checker.nullness.NullnessChecker \
-    -Astubs=scripts/android.astub -Xlint:all -Werror --release 17 \
+    -Astubs=scripts/android.astub -Alint=all -Xlint:all -Werror --release 17 \
     -classpath "${ANDROID_JAR}:${cache}/checker-qual-android-${version}.jar" "$@"

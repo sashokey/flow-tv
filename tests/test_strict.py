@@ -56,6 +56,22 @@ class StrictChecks(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("javac", result.stderr)
 
+    def test_replaced_compiler_modules(self) -> None:
+        java = shutil.which("javac")
+        if java is None:
+            self.fail("javac missing")
+        binaries = self.base / "bin"
+        binaries.mkdir()
+        for name in ("javac", "java"):
+            shutil.copyfile(Path(java).resolve().with_name(name), binaries / name)
+            (binaries / name).chmod(0o755)
+        (self.base / "lib").mkdir()
+        (self.base / "lib/modules").write_bytes(b"other compiler")
+        self.env["PATH"] = str(binaries) + os.pathsep + self.env["PATH"]
+        result = self.execute("bash", "-c", '. scripts/host-env.sh "$1"', "test", OUT)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("modules", result.stderr)
+
     def test_bad_finder_arguments(self) -> None:
         binary = self.base / "finder"
         result = self.execute("bash", "-ec", '. scripts/native-warnings.sh; compile_native clang "$@"',

@@ -53,6 +53,24 @@ def prepare(out: Path) -> None:
     reject_shadow(os.environ.get("ANDROID_JAR"), host / "android-37.2/android.jar")
 
 
+def verify_jdk() -> None:
+    compiler = shutil.which("javac")
+    if not compiler:
+        raise ValueError("javac")
+    home = Path(compiler).resolve().parents[1]
+    for name, digest in LOCK["javaFiles"].items():
+        check(home / name, digest)
+    for name in ("java", "javac"):
+        binary = shutil.which(name)
+        if not binary or Path(binary).resolve() != home / "bin" / name:
+            raise ValueError(name)
+    if os.environ.get("JAVA_HOME") and Path(os.environ["JAVA_HOME"]).resolve() != home:
+        raise ValueError("JAVA_HOME")
+    version = subprocess.check_output(["javac", "-Xlint:all", "-Werror", "-version"], text=True).strip()
+    if version != "javac " + LOCK["tools"]["jdk"]:
+        raise ValueError(version)
+
+
 def verify(host: Path) -> None:
     for name in ("lint", "check", "build-android", "build-mac", "test-mac", "test-android",
                  "test-launch", "build-engine", "test-deps", "cgo-clang", "mac-env", "link-player",
@@ -61,16 +79,9 @@ def verify(host: Path) -> None:
         check(ROOT / script, LOCK["patchTools"][script])
     for name, digest in LOCK["hostFiles"].items():
         check(host / name, digest)
-    for name, digest in LOCK["javaFiles"].items():
-        binary = shutil.which(name)
-        if not binary:
-            raise ValueError(name)
-        check(Path(binary).resolve(), digest)
+    verify_jdk()
     if platform.python_version() != LOCK["tools"]["python"]:
         raise ValueError("python")
-    version = subprocess.check_output(["javac", "-Xlint:all", "-Werror", "-version"], text=True).strip()
-    if version != "javac " + LOCK["tools"]["jdk"]:
-        raise ValueError(version)
     xcode = subprocess.check_output(["/usr/bin/xcodebuild", "-version"], text=True).splitlines()
     if xcode != ["Xcode " + LOCK["tools"]["xcode"], "Build version " + LOCK["tools"]["xcodeBuild"]]:
         raise ValueError(xcode)

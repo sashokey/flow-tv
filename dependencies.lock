@@ -343,7 +343,7 @@
     "scripts/inputs.py": "67569e85e48bce6f30693d69b66a1817fb203e6b8a312c2bcb76b02a8e1dd5a1",
     "scripts/build-engine.sh": "61f4252f54520db2915453c900d48bb9784f5cbdf57632ad34154a7ecc10555f",
     "scripts/quality.py": "228be0202a4d192926bd1304a7f8ed451ad725d267792452626ad4acb37bfc87",
-    "scripts/java-check.sh": "f7a77e02fd2473ff90379d920cfbddf6f36f0b1f1f5d4fe7713f18787fd7860f",
+    "scripts/java-check.sh": "518e7c98d644e2044f5228b72fcd5abb43ff567f8f51fba966869a841c83fc22",
     "scripts/android.astub": "fabeb3dce3673eb24dee6ce6be5a80120671450ba0757a18dee254938dda5d86",
     "scripts/native-warnings.sh": "38d2c1e749dd3815e6fee77c1fb79380bc0807016853d4a2d7308bd448e839a6",
     "scripts/check-rust.sh": "125a87025b21ba67d6d5ae1e9b0d7fd12ceacc004842432ffdac38dee6e63ef3",
@@ -351,9 +351,9 @@
     "scripts/python-check.sh": "e884500124bc7bb3735957578b5886c126a21e179cf47f06cd1307d4b8b5c179",
     "scripts/validation.py": "2798342f46c9dc036a16bbd7d05cbb8ebc6aba74a1591328b5fc58824bd703d5",
     "scripts/lint.sh": "6e512f017a8496fd3c06871c733f53ef8dcf17921f14462e7a8ab4329f49c816",
-    "scripts/host_tools.py": "2c7a0c636e924c9f59cec6271a5477965429441ddaaf3b5041523ec850a2d748",
+    "scripts/host_tools.py": "bc934556f2523027a226d2c555bad14339b1a0b5bad605199d6256b27746b02a",
     "scripts/check.sh": "155e334fff8596762b900d3327a8d262e4837fb8c182acc9c4366526a950b158",
-    "scripts/build-android.sh": "4fdae485814a569029fc7c57372a8c36e09c3568972ac6950545235eb4212313",
+    "scripts/build-android.sh": "23746cb1b3b412b1dee1ccef597162823e72d8f0b5c2f1d27b64bc9aa4e23c88",
     "scripts/build-mac.sh": "ed67e8862598ee90ce94574702612c15ddb4bcd1594239e3c5bc2a59ac622168",
     "scripts/test-mac.sh": "3a05e7cd5b76d5c8f844eceb0b1410204ff9226d47e9ba39256b82e2f60a4287",
     "scripts/test-android.sh": "3168f3013b1fe8496f978d274a7f19c2d0894ea7b06f73418e5860a8b64b6a32",
@@ -361,7 +361,7 @@
     "scripts/test-deps.sh": "fe39ebb04ad156f6e887de657a32f7beca2aef165a2b54da70b11b6e3b54237e",
     "scripts/cgo-clang.sh": "4dc1d331102b582101868b02a085462e5648341cc0c143393ca7811acec2dcd3",
     "scripts/mac-env.sh": "d1119e4c99742c6ed97f3a1688f53fc534968149565d20e05b32dc85863a53d3",
-    "scripts/verify-packages.sh": "350621603046ca3936c847b22b42261ce9ec325d58f9d3b1fcdc87b4264836b2"
+    "scripts/verify-packages.sh": "828d545ec049cc42c8bde70f84fc0f9fb56555d4cb15a17227b39473fcd3b261"
   },
   "release": {
     "render/flow_shader.h": "25c32dedc3355aebd4f6c78243d2a131f4c518df25bc2711fdc127b8f4057471"
@@ -389,7 +389,7 @@
     "apple-codesign": "0.29.0",
     "build-tools": "37.0.0",
     "go": "1.27.5",
-    "jdk": "25.0.5.1",
+    "jdk": "27.0.1.1",
     "ndk": "30.0.16248370",
     "platform": "37.2",
     "python": "3.15.3",
@@ -442,8 +442,12 @@
     "android-37.0/lib/apksigner.jar": "2defad215d7ff52968a409cde528cdaef7918b115e276b8e3378ca7a178e4180"
   },
   "javaFiles": {
-    "javac": "e955df2c3c8020e5b749d6e0902a993456209350e2e0e6aa7bfc99ee1f8fac07",
-    "java": "57dbc4f39f50929ae0f5cf0e6790ad1ce0e8e66901126d9f0da53e34053a3848"
+    "bin/javac": "ab3b9cb96c6834ccccda78e0aaa27f83f9c697372b6e531d3437cfaed0d566d8",
+    "bin/java": "ada1336af63b5fdd1f71d6257cc3cd197e77d40b66722c213c8e97b7cc23701f",
+    "lib/modules": "7f80abeb9eaca3dc735805affc4f01dd336d1515a3498e4fe9e9f388b19d4347",
+    "lib/ct.sym": "edc4074f7e0047bf97d09332b540049436714b3cf560891cea5f6a44cd738902",
+    "lib/libjli.dylib": "72fcfc2f16302754d435b284e795048d7add63ec0d5b42b68bd104ba5e204c91",
+    "lib/server/libjvm.dylib": "ce53cd6ddb6cc6390fea4a1b6540816035e0d405c2da8d3e5f337f42f5229ccc"
   },
   "goChecks": {
     "scripts/golangci.yml": "9f5dbba33754c11d96771a33f5adf291e36f0300354de647310887129990de7e",
