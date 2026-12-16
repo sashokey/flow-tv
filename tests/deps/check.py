@@ -76,10 +76,19 @@ class Transform(unittest.TestCase):
         dispatch = names["dispatch.rs"]
         gpu = (STOCK / REL / "gpu.rs").read_text().splitlines()
         source = (STOCK / REL / "reference.rs").read_text().splitlines()
-        pair = "".join(gpu[2777].split()[1:])
+        pair = "".join(gpu[2762].split()[1:])
         self.assertNotIn(pair, "".join(shader.split()))
-        self.assertNotIn(source[582].strip().split("(")[0], dispatch)
-        self.assertNotIn(source[1181].split("=")[1].strip(), dispatch)
+        self.assertNotIn(source[628].strip().split("(")[0], dispatch)
+        self.assertNotIn(source[1222].split("=")[1].strip(), dispatch)
+
+    def test_gles_dispatch(self) -> None:
+        reference = (OUT / "port/engine" / REL / "reference.rs").read_text()
+        self.assertEqual(reference.count("crate::gles::cut("), 1)
+        self.assertEqual(reference.count("crate::gles::queue("), 1)
+        self.assertIn("!crate::gles::active() &&", reference)
+        self.assertIn("(neighbors_ok || crate::gles::active())", reference)
+        self.assertIn("crate::gles::active() && !neighbors_ok", reference)
+        self.assertLess(reference.index("crate::gles::queue("), reference.index("PackedVectors {"))
 
     def test_patch_instructions_pinned(self) -> None:
         lock = parse_lock((ROOT / "dependencies.lock").read_bytes())

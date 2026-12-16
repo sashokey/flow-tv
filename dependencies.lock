@@ -1,7 +1,7 @@
 {
   "editor": {
     "project": "flow-tv",
-    "commit": "badc0debd33fe4034d0557bc736b9e0b7cfaf784",
+    "commit": "badc0de7988e6f46fdb99d52c3214c757a8854c6",
     "support": [
       "patches",
       "scripts",
@@ -133,9 +133,9 @@
     "osvp": {
       "file": "osvp.tar.gz",
       "repository": "https://github.com/Z1xus/open-svpflow",
-      "revision": "badc0debd33fe4034d0557bc736b9e0b7cfaf784",
-      "sha256": "21f5503130313a9297c85c03b91b0530186b75b6e7e0dee6afa640d98e3cffd5",
-      "url": "https://codeload.github.com/Z1xus/open-svpflow/tar.gz/badc0debd33fe4034d0557bc736b9e0b7cfaf784"
+      "revision": "badc0de7988e6f46fdb99d52c3214c757a8854c6",
+      "sha256": "192943ea504934d061dc994dca350d2114ed8e829744320ea10b02f2077466e4",
+      "url": "https://codeload.github.com/Z1xus/open-svpflow/tar.gz/badc0de7988e6f46fdb99d52c3214c757a8854c6"
     },
     "pkgconf": {
       "file": "pkgconf.tar.gz",
@@ -249,14 +249,14 @@
       "sha256": "8f3104e0d219eab74e020263cc3b7a19f5b8868bbf4778ccce2eaaa86bfe5bcf"
     }
   },
-  "cargo": "45e720c88b7961e6c5959c8887e01fbc5b8eb40ecd4433648e8d7bc16da79181",
+  "cargo": "a5e7eacbe9d6699fbe1bac11d1ee80128803e437b569084707d84bb45ed915ba",
   "crates": {
-    "cfg-if-1.0.4.crate": "9330f8b2ff13f34540b44e946ef35111825727b38d33286ef986142615121801",
-    "crossbeam-deque-0.8.7.crate": "5181e0de7b61eb03a81e347d6dd8797bae9da5146707b51077e2d71a54ec0ceb",
-    "crossbeam-epoch-0.9.20.crate": "2d6914041f254d6e9176c01941b21115dcfb7089e55135a35411081bd106ef3f",
-    "crossbeam-utils-0.8.22.crate": "61803da095bee82a81bb1a452ecc25d3b2f1416d1897eb86430c6159ef717c17",
-    "either-1.16.0.crate": "91622ff5e7162018101f2fea40d6ebf4a78bbe5a49736a2020649edf9693679e",
-    "libloading-0.9.0.crate": "754ca22de805bb5744484a5b151a9e1a8e837d5dc232c2d7d8c2e3492edc8b60",
+    "cfg-if-1.0.5.crate": "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600",
+    "crossbeam-deque-0.8.8.crate": "622f3fc73690be383c7214310406f28a90e6edeadc3cea882f9d71e495b9711a",
+    "crossbeam-epoch-0.9.21.crate": "dc74980687109a3b14c72fd458107bf0baa1da1a1a805e178d15501ba9b86d9d",
+    "crossbeam-utils-0.8.23.crate": "a31eee39dddec8330830986fcd7625edb5a24ec90ea038215273bbc3adb08ac6",
+    "either-1.19.0.crate": "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be",
+    "libloading-0.9.1.crate": "a1832accd5a4ca2795ace4d05d15c4039be15b62d3b950eff99746a990e3cc10",
     "rayon-1.12.0.crate": "fb39b166781f92d482534ef4b4b1b2568f42613b53e5b6c160e24cfbfa30926d",
     "rayon-core-1.13.0.crate": "22e18b0f0062d30d4230b2e85ff77fdfe4326feb054b9783a3460d8435c8ab91",
     "wasm_sync-0.1.2.crate": "cff360cade7fec41ff0e9d2cda57fe58258c5f16def0e21302394659e6bbb0ea"
@@ -265,12 +265,12 @@
     "flow_shader.h": "52cb4bb15ade5b0e70852ea8c0e4b71ee4d4c850fffcff64af17f70fabafa86c",
     "gles.rs": "aa3fd2f0149c9848ef5f88614eaf46b94753e1f10eab6ef5f8948060bd17bb61",
     "lib.rs": "39bf8e9185d12f6401aaa4bb0369fe4c58514217df27a1ca83277fc2a447f05c",
-    "reference.rs": "cdedb4ba75663a4d31314ce3be482f6989bb99db118f79b25629b7a719816cbc"
+    "reference.rs": "43b6b41bff1e46c3c7e573e85deeb96b49475e6b7a14d589f5fef9ea7a0cf437"
   },
   "inputs": {
-    "gpu.rs": "9c9744180045eee90f1ddf59890d993108dff99a14e717a1840262a4e4d95fbf",
+    "gpu.rs": "779a7e39f36b233221300b4f93c1f009319985b7e4cb1509bb34eb3ac8affd97",
     "lib.rs": "49dd81c9c7f61ac1d34dceb7a96252e7d3cc8c48d93669559712b0d6ae27fb02",
-    "reference.rs": "3132e9076b217e747a4028bf4abbf18b77750c965eeb007503ecef0e758811bc"
+    "reference.rs": "ec3401d7b53c10d626fa2f4f9db1c05b262b0fa78583bde01016890b7d2b790e"
   },
   "materials": {
     "host/go/LICENSE": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
@@ -299,7 +299,7 @@
     "src/mpv/LICENSE.LGPL": "72b672113d642cbb8ef5dcc76938db801983c56e50b1400ab930f1a64d6dc8d9",
     "src/openssl/LICENSE.txt": "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a",
     "src/osvp/LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
-    "src/osvp/pyproject.toml": "d69aa1cf9d88b41889a97dc6bd7dc2a142dadc21ddcc4317dd5ca4d5ac43ca3b",
+    "src/osvp/pyproject.toml": "ecf0330939b635f7c365b3d4f90de3a19789f7a16b79b7224da2fc5776dbdad5",
     "src/pkgconf/COPYING": "055a265b839672a62f590869b0a1f8e4f5147e8f073c9ba77b17b8d7ad653966",
     "src/placebo/LICENSE": "b3aa400aca6d2ba1f0bd03bd98d03d1fe7489a3bbb26969d72016360af8a5c9d",
     "src/vulkan/LICENSE.md": "95ad366d23fadf701d355bc45fb8b82ae2d700239471d35d41286ac3b08ff903",
@@ -326,14 +326,14 @@
   },
   "patchTools": {
     "opensvpflow/dispatch.rs": "78a1dc62fcd4745259acccc5275587a2d058f74e168e7ed9dd7c5fcdb71552bb",
-    "opensvpflow/generate.py": "7473c00a3e65899ea385407801ae545bb43aa3c076a92271e75319861a3cc97c",
+    "opensvpflow/generate.py": "34dd670b6993e773cb2fab76b091ab45ab024c9b1bd455bdab8ed79574aafb1f",
     "opensvpflow/render.py": "22aa3e9538993cf87bf406bfecc77706757e7cf900fd6b6a27c66ad607be450d",
     "opensvpflow/shader.sh": "dbab7a1f186340078a5176dd0871fd3b32f01f9a0275e63c1df5c9d81b5587d0",
     "opensvpflow/synthesis.glsl": "3c6786e40500054507b3a4c0078f367c23442db1b74d29e01fd092d455d58753",
     "patches.py": "3e70cd87f327cc983bf5840ae71cd5b68eede93ed524f62d77f59db21054e18d",
-    "patches/gles.rs.sed": "533f41ac6267a8cc54a49f4dc2d049fdc2c1090f16bd8ce922d38236146a325e",
+    "patches/gles.rs.sed": "ae56e592de190f507af5a4021b34b7c862fdae0b85a5bb7c0928e85957ef5c08",
     "patches/lib.rs.sed": "a95f270b1f407136235072d28e0c61128bd46497e782c575bcec485c2a9259e6",
-    "patches/reference.rs.sed": "1c7edf67fa075aa7a750a4205c0477620a084b2ddfd08bad358bfe102e50b953",
+    "patches/reference.rs.sed": "c43dd0e2e502dd1251ef98152f20a271dbc12001cb02abaa47a048d97c3755ff",
     "scripts/link-player.sh": "0dbcee04dfb3f7375dfe35f5daaa90f35599121adc8448648a73489704802ca5",
     "scripts/patch_project.py": "5a2766817f8274bc15a72444135221f7f6692df403003235106c82dd4e1d68b9",
     "scripts/transform.sh": "475826f346bbb2a6d3ddf3f0cbe050af22057c93ea11ebbeb9b7cc3a87459c72",
@@ -406,7 +406,7 @@
   "resolved_patches": {
     "gles.rs": "9d9c89bcf02d293b9b75afdf48253b200aa0587ec2fdb1e54c070459b78a95fd",
     "lib.rs": "a95f270b1f407136235072d28e0c61128bd46497e782c575bcec485c2a9259e6",
-    "reference.rs": "1c7edf67fa075aa7a750a4205c0477620a084b2ddfd08bad358bfe102e50b953"
+    "reference.rs": "c43dd0e2e502dd1251ef98152f20a271dbc12001cb02abaa47a048d97c3755ff"
   },
   "analyzers": {
     "shellcheck": "ef0bab89fa35e41211ebbca73777ccfec91031cd117dab0b3749d0bef922d034",
@@ -424,10 +424,10 @@
       "stock": ""
     },
     "reference.rs": {
-      "sha256": "a1bc0404db63ac2f20f20f87b7a540736af58f6bbeb967cd4a546eb12d593b6d",
+      "sha256": "c9ec227c371e0b55de1b41c1ef9613bb0df817b7fb06d8580695bbebe726a172",
       "reason": "The engine holds both source frames and core for this call. Copy creates the writable output before timing is transferred.",
-      "spans": "861-1071 974-985 1078-1388 1263-1263 1267-1267",
-      "stock": "861-1070 1077-1370"
+      "spans": "907-1109 1012-1023 1116-1429 1304-1304 1308-1308",
+      "stock": "907-1108 1115-1411"
     }
   },
   "hostFiles": {

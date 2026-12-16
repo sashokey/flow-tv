@@ -464,9 +464,11 @@ class NullProbe {
         generated = port / "engine" / MODULE
         path = generated / "reference.rs"
         lines = path.read_text().splitlines(keepends=True)
-        changed = lines[975].replace("selected", "other")
-        self.assertNotEqual(changed, lines[975])
-        lines[975] = changed
+        selection = next(i for i, line in enumerate(lines) if line.strip() == "selected," and
+                         "padded_output(" in lines[i - 1])
+        changed = lines[selection].replace("selected", "other")
+        self.assertNotEqual(changed, lines[selection])
+        lines[selection] = changed
         path.write_text("".join(lines))
         pins = self.project / "dependencies.lock"
         lock = parse_lock(pins.read_bytes())
