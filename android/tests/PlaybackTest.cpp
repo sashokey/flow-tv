@@ -219,7 +219,26 @@ void testLateSeekRecovery(){
     assert(state.takeRequest(true)==20000000);
 }
 
+void testInterruptedPlayback(){
+    Timeline film(0,0);
+    assert(!film.prematureEnd());
+    film.duration(100000000);
+    film.update(30000000);
+    assert(film.prematureEnd());
+    film.update(99900000);
+    assert(!film.prematureEnd());
+    Timeline excerpt(1000000,15000000);
+    excerpt.duration(100000000);
+    excerpt.presented(14900000);
+    assert(!excerpt.prematureEnd());
+    assert(!playbackStalled(true,false,60000000000LL));
+    assert(!playbackStalled(false,true,16000000000LL));
+    assert(playbackStalled(false,true,31000000000LL));
+    assert(playbackStalled(false,false,16000000000LL));
+}
+
 int main(){
+    testInterruptedPlayback();
     testLateSeekRecovery();
     testResumeAtVisiblePosition();
     testDecoderPriority();

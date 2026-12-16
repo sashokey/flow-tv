@@ -19,6 +19,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 
 final class Playback implements SurfaceHolder.Callback {
+    private static final int INTERRUPTED_STREAM = 3;
     private final Player player;
     private record Callbacks(Runnable tick, Runnable hide, Runnable seek, Overlay overlay) {}
     private @MonotonicNonNull Callbacks callbacks;
@@ -104,11 +105,26 @@ final class Playback implements SurfaceHolder.Callback {
     }
 
     private void finish(int id,int outcome) {
+        if (outcome == INTERRUPTED_STREAM && retryStream(id)) return;
         if (!life.complete(id)) return;
         cancel();
         release();
         if (outcome == 0) player.finish();
         else player.show(outcome == 2 ? R.string.unsupported : R.string.playback_failed);
+    }
+
+    private boolean retryStream(int id) {
+        if (!life.current(id)) return false;
+        long delay = life.retryDelay(id,Player.started(id) ? Player.position() : resume);
+        if (delay == 0) return false;
+        ui.removeCallbacks(callbacks().tick());
+        updateLoader(Buffering.State.STARTING);
+        ui.postDelayed(() -> {
+            if (!life.restart(id)) return;
+            cancel();
+            start();
+        },delay);
+        return true;
     }
 
     private void release() {
@@ -129,7 +145,7 @@ final class Playback implements SurfaceHolder.Callback {
 
     private void cancel() {
         if (key != 0) {
-            resume = Math.max(lower,Player.position());
+            if (Player.started(key)) resume = Math.max(lower,Player.position());
             Player.detach(key);
             key = 0;
         }

@@ -19,7 +19,9 @@ class Movie {
         option("tls-ca-file",source.ca);
         option("network-timeout","6");
         option("http-header-fields",source.headers());
-        option("stream-lavf-o","seekable=1,request_size=4194304,initial_request_size=262144,multiple_requests=1,max_redirects=0");
+        option("stream-lavf-o","seekable=1,request_size=4194304,initial_request_size=262144,"
+                "multiple_requests=1,max_redirects=0,reconnect=1,reconnect_on_network_error=1,"
+                "reconnect_on_http_error=5xx,reconnect_max_retries=3,reconnect_delay_total_max=7");
     }
     static std::string seconds(int64_t us){return std::to_string(double(us)/1000000.0);}
     static void setNumber(mpv_event_property& item,double& dest){
@@ -106,6 +108,8 @@ public:
                 case MPV_EVENT_PLAYBACK_RESTART:timeline.restart();break;
                 case MPV_EVENT_END_FILE:{
                     auto* end=static_cast<mpv_event_end_file*>(event->data);
+                    if(end && end->reason==MPV_END_FILE_REASON_ERROR && end->error==MPV_ERROR_LOADING_FAILED)
+                        throw InterruptedStream{};
                     if(!end||end->reason!=MPV_END_FILE_REASON_EOF)throw std::runtime_error("mpv_end");
                     return false;
                 }

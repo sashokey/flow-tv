@@ -251,9 +251,12 @@ public:
             playbackTurn([&]{
                 return commands.frames>0&&!timeline.waiting()&&(!sequence||view.available());
             },[&]{consume();},[&]{present();});
-            if(finish())break;
-            if(!timeline.paused()&&!movie.buffering&&now()-lastActivity>15000000000LL)
-                throw std::runtime_error("stalled");
+            if(finish()){
+                if(source.remote()&&timeline.prematureEnd())throw InterruptedStream{};
+                break;
+            }
+            if(playbackStalled(timeline.paused(),active&&movie.buffering,now()-lastActivity))
+                throw InterruptedStream{};
             Ns delay=sequence&&!clock.stopped()?std::clamp<Ns>(sequence->next()-now(),500000,6000000):6000000;
             if(commands.frames>0&&(!fps.n||timeline.waiting()||(sequence&&!view.available())))
                 std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -272,6 +275,7 @@ extern "C" JNIEXPORT jint JNICALL API(play)(JNIEnv* env,jclass activity,jint key
         PlaybackSession session(env,activity,key,rate(double(hz)),source);
         session.open(surface,fd,start,source,paused);
         return 0;
-    } catch(const std::domain_error&){return 2;}
+    } catch(const InterruptedStream&){return remote?3:1;}
+      catch(const std::domain_error&){return 2;}
       catch(...){return 1;}
 }

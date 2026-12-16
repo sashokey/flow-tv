@@ -3,6 +3,7 @@ package local.flowtv.player;
 public final class LifetimeTest {
     static void require(boolean valid) {if (!valid) throw new AssertionError();}
     public static void main(String[] args) {
+        testInterruptedPlayback();
         Lifetime life = new Lifetime();
         life.replace();
         require(life.start()==0);
@@ -22,5 +23,32 @@ public final class LifetimeTest {
         require(life.complete(finalRun));
         require(!life.complete(finalRun) && life.start()==0);
         System.out.println("LifetimeTest passed");
+    }
+
+    private static void testInterruptedPlayback() {
+        Lifetime life = new Lifetime();
+        life.visible(true);
+        life.surface(true);
+        life.replace();
+        int id = life.start();
+        for (int i=0;i<3;i++) {
+            long delay=life.retryDelay(id,12000000);
+            require(delay>0 && delay<=4000);
+            require(life.restart(id));
+            int previous=id;
+            id=life.start();
+            require(id!=0 && !life.restart(previous) && life.retryDelay(previous,0)==0);
+        }
+        require(life.retryDelay(id,12000000)==0);
+        require(life.retryDelay(id,32000000)>0);
+        life.surface(false);
+        require(!life.restart(id));
+        life.surface(true);
+        id=life.start();
+        life.replace();
+        require(!life.restart(id));
+        id=life.start();
+        require(life.retryDelay(id,0)>0);
+        require(life.complete(id) && !life.restart(id) && life.start()==0);
     }
 }

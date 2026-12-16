@@ -8,10 +8,16 @@ final class Lifetime {
     private boolean visible;
     private boolean surface;
     private boolean selected;
+    private static final int MAX_RESTARTS = 3;
+    private static final long RECOVERED_US = 10000000;
+    private int restarts;
+    private long checkpoint;
 
     void replace() {
         active = 0;
         selected = true;
+        restarts = 0;
+        checkpoint = 0;
     }
 
     void visible(boolean value) {
@@ -32,6 +38,22 @@ final class Lifetime {
 
     boolean current(int key) { return key != 0 && active == key; }
     boolean running() { return active != 0; }
+
+    long retryDelay(int id,long position) {
+        if (!current(id)) return 0;
+        if (position-checkpoint >= RECOVERED_US) restarts = 0;
+        if (restarts >= MAX_RESTARTS) return 0;
+        checkpoint = position;
+        long delay = 500L << restarts;
+        restarts++;
+        return delay;
+    }
+
+    boolean restart(int id) {
+        if (!current(id)) return false;
+        active = 0;
+        return true;
+    }
 
     boolean complete(int key) {
         if (!current(key)) return false;

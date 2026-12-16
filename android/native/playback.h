@@ -6,6 +6,13 @@
 #include <optional>
 #include <utility>
 
+struct InterruptedStream {};
+
+inline bool playbackStalled(bool paused,bool buffering,int64_t idleNs){
+    constexpr int64_t second=1000000000;
+    return !paused && idleNs>(buffering?30:15)*second;
+}
+
 template<class Pending,class Consume,class Present>
 void playbackTurn(Pending pending,Consume consume,Present present){
     if(pending())consume();
@@ -53,6 +60,10 @@ public:
         if(start<0 || (end && end<=start) || (!end && start))throw std::invalid_argument("window");
     }
     int64_t limit() const { return upper?upper:length; }
+    bool prematureEnd() const {
+        constexpr int64_t endToleranceUs=3000000;
+        return limit()>0 && limit()-cursor>endToleranceUs;
+    }
     int64_t position() const { return cursor; }
     uint64_t generation() const {return epoch;}
     bool paused() const {return frozen;}
