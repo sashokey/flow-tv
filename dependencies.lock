@@ -66,16 +66,16 @@
     "ffmpeg": {
       "file": "ffmpeg.tar.gz",
       "repository": "https://github.com/FFmpeg/FFmpeg",
-      "revision": "39c3d594c46c49de66defc41c7c44d585a2742ae",
-      "sha256": "d4b0c89da1cd86f5222723efffc089de7f0110d64678225bd5e9e068a7049ec7",
-      "url": "https://codeload.github.com/FFmpeg/FFmpeg/tar.gz/39c3d594c46c49de66defc41c7c44d585a2742ae"
+      "revision": "2a475454f8a995d0ce2aee733c09ddc711376c5c",
+      "sha256": "7b455e7f72f81535d99ee8458bdcf848ea81d3b2c967168030eefbe0225fffda",
+      "url": "https://codeload.github.com/FFmpeg/FFmpeg/tar.gz/2a475454f8a995d0ce2aee733c09ddc711376c5c"
     },
     "freetype": {
       "file": "freetype.tar.gz",
       "repository": "https://github.com/freetype/freetype",
-      "revision": "8b95290f30fea1c9d74d32f6182bfa5de93a0fc6",
-      "sha256": "0d65c7f3ef36badcc831c069a89e3315c2d5a8f1d66d5a5feb2d11e4f3fb0c32",
-      "url": "https://codeload.github.com/freetype/freetype/tar.gz/8b95290f30fea1c9d74d32f6182bfa5de93a0fc6"
+      "revision": "28c9638df3886c45ef9ff59c2d2179d627c0301d",
+      "sha256": "849b07d8cf06a29165c2100f674e8328685c9ff7db32608ce90043572e2ad563",
+      "url": "https://codeload.github.com/freetype/freetype/tar.gz/28c9638df3886c45ef9ff59c2d2179d627c0301d"
     },
     "fribidi": {
       "file": "fribidi.tar.gz",
@@ -87,9 +87,9 @@
     "harfbuzz": {
       "file": "harfbuzz.tar.gz",
       "repository": "https://github.com/harfbuzz/harfbuzz",
-      "revision": "ae8e111455a430fc51e6abe1555435192ff5db7d",
-      "sha256": "db40dcd1912fe1824bdc5085fb4cf00acbdb85e6b079c68d6f5227f3bacc614d",
-      "url": "https://codeload.github.com/harfbuzz/harfbuzz/tar.gz/ae8e111455a430fc51e6abe1555435192ff5db7d"
+      "revision": "388729d3794c7dd83568f1a297349f5b9d6af48d",
+      "sha256": "4ddc3790cd0c1bc84202dfcee7e60ac80015264d0ae2198e3aef0320a5f6c94c",
+      "url": "https://codeload.github.com/harfbuzz/harfbuzz/tar.gz/388729d3794c7dd83568f1a297349f5b9d6af48d"
     },
     "jinja2": {
       "file": "jinja2-3.1.6-py3-none-any.whl",
@@ -109,9 +109,9 @@
     "mpv": {
       "file": "mpv.tar.gz",
       "repository": "https://github.com/mpv-player/mpv",
-      "revision": "55de5f1627c4a1b308fb08d420a34d09798a34ec",
-      "sha256": "70f74000abd55d42e2c60f02ded4558a5e86b82b77ea59b482fad31e09293db5",
-      "url": "https://codeload.github.com/mpv-player/mpv/tar.gz/55de5f1627c4a1b308fb08d420a34d09798a34ec"
+      "revision": "9880c3f7a5071cc4a7808b8f24e33cc14c63b93a",
+      "sha256": "41d45bb0ce3d45672dc447f22569f9574295bbe508efd89917881b75e87d9408",
+      "url": "https://codeload.github.com/mpv-player/mpv/tar.gz/9880c3f7a5071cc4a7808b8f24e33cc14c63b93a"
     },
     "ndk": {
       "file": "ndk.zip",
@@ -147,9 +147,9 @@
     "placebo": {
       "file": "placebo.tar.gz",
       "repository": "https://github.com/haasn/libplacebo",
-      "revision": "4509580ffdf8ef39d9d2aa20c594a98e4fb2eb1d",
-      "sha256": "c4e7ea469a44df56b327727ed26a39227d1d5ddb8edea930f4dd8c97ce03277d",
-      "url": "https://codeload.github.com/haasn/libplacebo/tar.gz/4509580ffdf8ef39d9d2aa20c594a98e4fb2eb1d"
+      "revision": "8bf27ed1d85fc4acc4fa7550683bdc5ef85af238",
+      "sha256": "ee47aac0e4130e2bf367f3421b1399df67a13f6a409e697692432a94aab08282",
+      "url": "https://codeload.github.com/haasn/libplacebo/tar.gz/8bf27ed1d85fc4acc4fa7550683bdc5ef85af238"
     },
     "rust-std": {
       "file": "rust-std-1.100.1-aarch64-apple-darwin.tar.xz",
