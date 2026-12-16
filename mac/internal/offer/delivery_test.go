@@ -200,7 +200,7 @@ func TestStartupTracksOnlyAuthorizedTraffic(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := denied.Body.Close(); err != nil {
+	if err = denied.Body.Close(); err != nil {
 		t.Fatal(err)
 	}
 	check(false, 0)
@@ -208,7 +208,7 @@ func TestStartupTracksOnlyAuthorizedTraffic(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := response.Body.Close(); err != nil {
+	if err = response.Body.Close(); err != nil {
 		t.Fatal(err)
 	}
 	check(true, 0)

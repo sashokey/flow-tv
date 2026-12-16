@@ -136,6 +136,7 @@ int unchecked(int *p) { return p[2]; }
 func ProbeError(f func() error) { f() }
 func ProbeAssertion(e error) string { return e.(*url.Error).Op }
 func ProbeNil() int { var p *int; return *p }
+func ProbeShadow(n int) int { if n > 0 { n := n - 1; return n }; return n }
 """)
         previous = self.execute("bash", "-ec",
             'cd mac; . ../scripts/mac-env.sh; cp ../tests/contracts/peer_test.go internal/offer/; '
@@ -144,7 +145,7 @@ func ProbeNil() int { var p *int; return *p }
         (self.project / "mac/internal/offer/peer_test.go").unlink()
         result = self.execute(*command)
         self.assertNotEqual(result.returncode, 0)
-        for diagnostic in ("errcheck", "forcetypeassert", "nilness"):
+        for diagnostic in ("errcheck", "forcetypeassert", "nilness", "shadow"):
             self.assertIn(diagnostic, result.stdout + result.stderr)
 
     def test_go_configuration_required(self) -> None:

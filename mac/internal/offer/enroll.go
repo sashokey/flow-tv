@@ -49,8 +49,8 @@ func (ep *endpoint) enroll(ctx context.Context, key crypto.Signer, send SendLink
 		} else {
 			w.WriteHeader(http.StatusNoContent)
 		}
-		if e := http.NewResponseController(w).Flush(); err == nil {
-			err = e
+		if flushErr := http.NewResponseController(w).Flush(); err == nil {
+			err = flushErr
 		}
 		confirmed <- err
 	})

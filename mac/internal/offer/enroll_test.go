@@ -40,9 +40,9 @@ func TestEnrollment(t *testing.T) {
 		roots := x509.NewCertPool()
 		roots.AddCert(site.cert.Leaf)
 		addr := site.listener.Addr().String()
-		conn, err := tls.Dial("tcp", addr, &tls.Config{RootCAs: roots})
-		if err != nil {
-			t.Fatal(err)
+		conn, dialErr := tls.Dial("tcp", addr, &tls.Config{RootCAs: roots})
+		if dialErr != nil {
+			t.Fatal(dialErr)
 		}
 		if err := conn.SetDeadline(time.Now().Add(2 * time.Second)); err != nil {
 			t.Fatal(err)
@@ -90,6 +90,7 @@ func TestEnrollment(t *testing.T) {
 		}
 		status := ""
 		if outcome != "unsaved" {
+			var err error
 			status, err = bufio.NewReader(conn).ReadString('\n')
 			checkClose(t, conn)
 			if err != nil {

@@ -450,7 +450,7 @@
     "lib/server/libjvm.dylib": "ce53cd6ddb6cc6390fea4a1b6540816035e0d405c2da8d3e5f337f42f5229ccc"
   },
   "goChecks": {
-    "scripts/golangci.yml": "9f5dbba33754c11d96771a33f5adf291e36f0300354de647310887129990de7e",
+    "scripts/golangci.yml": "5a6f9aa4da4fde2c11d9ffe504da3cac13ed77523bd030e3cc0f09d2cb0b3ca7",
     "scripts/go-check.sh": "c18391d89c8e3cf677dc627e998ba5ebb7738bd78b3a083962ef0a595947b61c",
     "mac/cmd/checktypes/main.go": "2107be9c1ddfbf0222f5007581db7b9f1de2467d00961db6e22d88001f912961",
     "mac/cmd/checktypes/inferred.go": "2922160fef248fdf7027a3768bccbd6d8e8d247cee899e5c5e47c137f3c8e3f1"

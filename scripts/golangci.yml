@@ -14,6 +14,22 @@ linters:
     - rowserrcheck
     - ineffassign
     - forbidigo
+    - asasalint
+    - bidichk
+    - copyloopvar
+    - durationcheck
+    - errchkjson
+    - exhaustive
+    - gocheckcompilerdirectives
+    - gochecksumtype
+    - nilnil
+    - recvcheck
+    - sqlclosecheck
+    - testableexamples
+    - tparallel
+    - unconvert
+    - unused
+    - wastedassign
   settings:
     errcheck:
       check-blank: true
@@ -23,6 +39,7 @@ linters:
         - nilness
         - reflectvaluecompare
         - sortslice
+        - shadow
     forbidigo:
       forbid:
         - pattern: '^any$'
