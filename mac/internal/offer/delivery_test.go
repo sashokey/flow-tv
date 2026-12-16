@@ -8,7 +8,9 @@ import (
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/binary"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -95,8 +97,6 @@ func checkRange(t *testing.T, c *http.Client, uri, tag string, from, to, status 
 func TestRangeSession(t *testing.T) {
 	f, data := video(t)
 	session, c := fixture(t, context.Background(), f)
-	digest := sha256.Sum256(data)
-	tag := `"` + hex.EncodeToString(digest[:]) + `"`
 	base := session.base()
 	select {
 	case <-session.Opened():
@@ -125,8 +125,24 @@ func TestRangeSession(t *testing.T) {
 	if err := res.Body.Close(); err != nil {
 		t.Error(err)
 	}
-	if e != nil || res.StatusCode != 200 || len(meta) != 346 || !bytes.Equal(meta[17:49], digest[:]) {
+	if e != nil || res.StatusCode != 200 || len(meta) != 346 {
 		t.Fatal("metadata mismatch")
+	}
+	version := sha256.Sum256(meta[49:])
+	if !bytes.Equal(meta[17:49], version[:]) {
+		t.Fatal("version does not bind the range token and sample hashes")
+	}
+	tag := `"` + hex.EncodeToString(version[:]) + `"`
+	for i := 0; i < 6; i++ {
+		start := 106 + i*40
+		offset := binary.BigEndian.Uint64(meta[start : start+8])
+		if offset > uint64(len(data)-65536) {
+			t.Fatal("invalid sample range")
+		}
+		hash := sha256.Sum256(data[offset : offset+65536])
+		if !bytes.Equal(hash[:], meta[start+8:start+40]) {
+			t.Fatal("sample mismatch", i)
+		}
 	}
 	if path := os.Getenv("FLOW_FIXTURE"); path != "" {
 		if e = os.WriteFile(path+".metadata", meta, 0600); e != nil {
@@ -167,6 +183,31 @@ func TestRangeSession(t *testing.T) {
 		t.Fatal(e)
 	}
 	checkRange(t, c, uri, tag, 0, 256, 412, nil)
+}
+
+func TestVersionIsScopedToOneOffer(t *testing.T) {
+	f, data := video(t)
+	defer checkClose(t, f)
+	first, err := inspect(context.Background(), f, Window{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := inspect(context.Background(), f, Window{})
+	if err != nil || second.etag() == first.etag() {
+		t.Fatal("reused a previous offer validator", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := inspect(ctx, f, Window{}); !errors.Is(err, context.Canceled) {
+		t.Fatal("prepared a cancelled offer")
+	}
+	data[90000] ^= 1
+	if err := os.WriteFile(f.Name(), data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := first.ReadAt(make([]byte, 16), 0); !errors.Is(err, errSource) {
+		t.Fatal("served a changed file outside the sample ranges")
+	}
 }
 func TestForeignClient(t *testing.T) {
 	f, _ := video(t)

@@ -7,11 +7,9 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"syscall"
 )
 
@@ -30,18 +28,13 @@ type fileID struct {
 type original struct {
 	file     *os.File
 	identity fileID
-	digest   [32]byte
+	version  [32]byte
 	mime     string
 	token    [32]byte
 	metadata []byte
 }
 
 var errSource = errors.New("source_invalid")
-var recent struct {
-	sync.Mutex
-	identity fileID
-	digest   [32]byte
-}
 var mediaTypes = []string{"video/x-matroska", "video/mp4", "video/webm", "video/quicktime", "video/x-msvideo", "video/mp2t", "video/mpeg"}
 
 func identify(file *os.File) (fileID, error) {
@@ -63,37 +56,6 @@ func identify(file *os.File) (fileID, error) {
 func (o *original) unchanged() bool {
 	id, e := identify(o.file)
 	return e == nil && id == o.identity
-}
-func (o *original) checksum(ctx context.Context) error {
-	recent.Lock()
-	if recent.identity == o.identity {
-		o.digest = recent.digest
-		recent.Unlock()
-		return ctx.Err()
-	}
-	recent.Unlock()
-	h := sha256.New()
-	buffer := make([]byte, 1024*1024)
-	reader := io.NewSectionReader(o.file, 0, o.identity.length)
-	for remaining := o.identity.length; remaining > 0; {
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		n, e := io.ReadFull(reader, buffer[:min(int64(len(buffer)), remaining)])
-		if e != nil {
-			return e
-		}
-		h.Write(buffer[:n])
-		remaining -= int64(n)
-	}
-	if !o.unchanged() {
-		return errSource
-	}
-	copy(o.digest[:], h.Sum(nil))
-	recent.Lock()
-	recent.identity, recent.digest = o.identity, o.digest
-	recent.Unlock()
-	return nil
 }
 
 func (w Window) offsets(size int64) ([6]int64, error) {
@@ -144,11 +106,8 @@ func inspectSelected(ctx context.Context, file *os.File, w Window, initial os.Fi
 		return nil, errSource
 	}
 	o := &original{file: file, identity: id, mime: mediaTypes[kind-1]}
-	if e = o.checksum(ctx); e != nil {
-		return nil, e
-	}
 	rand.Read(o.token[:])
-	data := append([]byte(nil), o.digest[:]...)
+	data := make([]byte, 0, 3*8+1+len(o.token)+len(offsets)*(8+sha256.Size))
 	for _, n := range []int64{id.length, w.Start, w.End} {
 		data = binary.BigEndian.AppendUint64(data, uint64(n))
 	}
@@ -156,6 +115,9 @@ func inspectSelected(ctx context.Context, file *os.File, w Window, initial os.Fi
 	data = append(data, o.token[:]...)
 	buffer := make([]byte, sampleSize)
 	for _, offset := range offsets {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		if _, e = file.ReadAt(buffer, offset); e != nil {
 			return nil, e
 		}
@@ -166,10 +128,11 @@ func inspectSelected(ctx context.Context, file *os.File, w Window, initial os.Fi
 	if !o.unchanged() {
 		return nil, errSource
 	}
-	o.metadata = data
+	o.version = sha256.Sum256(data)
+	o.metadata = append(o.version[:], data...)
 	return o, nil
 }
-func (o *original) etag() string { return `"` + hex.EncodeToString(o.digest[:]) + `"` }
+func (o *original) etag() string { return `"` + hex.EncodeToString(o.version[:]) + `"` }
 func (o *original) ReadAt(buf []byte, off int64) (int, error) {
 	if !o.unchanged() {
 		return 0, errSource
