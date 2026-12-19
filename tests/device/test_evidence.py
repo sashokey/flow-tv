@@ -46,6 +46,21 @@ class Evidence(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validate(bad,self.pts,self.digest,self.provenance)
 
+    def test_slow_output_with_perfect_counters_is_rejected(self) -> None:
+        from verify_timeline import validate
+        for i, frame in enumerate(self.measurement["display"]):
+            frame[0] = 1000000000 + i * 45934800
+        with self.assertRaisesRegex(ValueError, "cadence"):
+            validate(self.measurement, self.pts, self.digest, self.provenance)
+
+    def test_stall_followed_by_catchup_is_rejected(self) -> None:
+        from verify_timeline import validate
+        frames = self.measurement["display"]
+        for i in range(5):
+            frames[100 + i][0] += (5 - i) * 12500000
+        with self.assertRaisesRegex(ValueError, "cadence"):
+            validate(self.measurement, self.pts, self.digest, self.provenance)
+
     def test_invalid_measurement(self) -> None:
         from verify_timeline import measurement
         self.assertEqual(measurement(self.measurement), self.measurement)

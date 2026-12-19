@@ -297,18 +297,18 @@ public:
         glViewport(0,0,size.w,size.h);
         external(storeColor);
         glDrawArrays(GL_TRIANGLES,0,3);
-        Size half{(size.w/2)&~7,(size.h/2)&~3};
-        int w=half.w/4,h=half.h*3/2;
+        const Size analysis=motionSize(size);
+        int w=analysis.w/4,h=analysis.h*3/2;
         if(!buffers.w){
             for(auto& shared:transfer)shared.create(d,w,h);
-            buffers=half;
+            buffers=analysis;
         }
         auto& next=transfer[turn%2];
         glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,next.tex,0);
         glViewport(0,0,w,h);
         glUseProgram(reduce);
         glBindTexture(GL_TEXTURE_2D,slot->id);
-        glUniform2f(glGetUniformLocation(reduce,"size"),float(half.w),float(half.h));
+        glUniform2f(glGetUniformLocation(reduce,"size"),float(analysis.w),float(analysis.h));
         glDrawArrays(GL_TRIANGLES,0,3);
         next.fence=glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE,0);
         check(next.fence,"fence");
@@ -316,7 +316,7 @@ public:
         ++turn;
         Image image;
         if(previousSlot){
-            image=transfer[turn%2].copy(half);
+            image=transfer[turn%2].copy(analysis);
             image->texture=previousSlot->id;
             previousSlot->owner=image;
         }
@@ -403,10 +403,9 @@ void main(){
         textureParams(GL_TEXTURE_2D);
         glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA16F,w.grid.w,w.grid.h,0,GL_RGBA,GL_FLOAT,w.xy.data());
         auto location=[&](const char* name){return glGetUniformLocation(warpProgram,name);};
-        glUniform2f(location("size"),float(canvas.w),float(canvas.h));
-        float sx=float(canvas.w)/(2.f*float(buffers.w)),sy=float(canvas.h)/(2.f*float(buffers.h));
-        glUniform2f(location("blockSize"),float(w.block.w)*sx,float(w.block.h)*sy);
-        glUniform2f(location("origin"),float(w.origin.w)*sx,float(w.origin.h)*sy);
+        glUniform2f(location("size"),2.f*float(buffers.w),2.f*float(buffers.h));
+        glUniform2f(location("blockSize"),float(w.block.w),float(w.block.h));
+        glUniform2f(location("origin"),float(w.origin.w),float(w.origin.h));
         glUniform1f(location("time"),float(w.phase)/256);
         present([&]{
             viewport(canvas);

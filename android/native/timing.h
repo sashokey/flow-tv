@@ -5,6 +5,14 @@
 #include <cstdint>
 
 struct Size {int w,h;};
+inline Size motionSize(Size size){
+    constexpr int maxEdge=480;
+    if(size.w<64||size.h<64)return {};
+    const double scale=std::min(0.5,double(maxEdge)/std::max(size.w,size.h));
+    const int width=std::max(32,8*int(std::lround(size.w*scale/8)));
+    const int height=std::max(32,4*int(std::lround(size.h*scale/4)));
+    return {width,height};
+}
 struct Rate {
     int64_t n=0,d=1;
     double fps() const {return double(n)/double(d);}

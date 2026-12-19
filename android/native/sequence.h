@@ -42,6 +42,7 @@ struct Pair {
     int position() const { return 2*index+1; }
 };
 using Job=std::shared_ptr<Pair>;
+using PendingMotion=std::weak_ptr<Pair>;
 
 template<class Worker> class Sequence {
     Rate src;
@@ -81,7 +82,8 @@ template<class Worker> class Sequence {
         }
         if(deferred->before->data.empty())deferred->before=deferred->source[0];
         deferred->after=next->data.empty()?deferred->source[1]:next;
-        engine.submit(std::move(deferred));
+        engine.submit(PendingMotion(deferred));
+        deferred.reset();
     }
 public:
     Sequence(Rate fps,Worker& worker):src(fps),engine(worker){}
@@ -143,9 +145,9 @@ public:
         if(pairs.empty()||time<next())return false;
         auto& pair=*pairs.front();
         if(midpoint){
-            const bool ready=pair.ready.load();
-            if(!ready && (pairs.size()<2 || time<pairs[1]->due-submissionLead))return false;
-            if(!ready||(pair.result!=1&&pair.result!=2)||!pair.warp.usable()){
+            const bool superseded=pairs.size()>1&&time>=pairs[1]->due-submissionLead;
+            if(!superseded&&!pair.ready.load())return false;
+            if(superseded||(pair.result!=1&&pair.result!=2)||!pair.warp.usable()){
                 midpoint=false;
                 pairs.pop_front();
                 return false;

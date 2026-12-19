@@ -52,12 +52,21 @@ def validate(run: Measurement, expected: list[int], digest: str, provenance: Pro
     if len(pairs) != len(frames):
         raise ValueError("pair count")
     last = -1
+    start = frames[0][0]
+    source_period = (pts[-1] - pts[0]) // (len(pts) - 1)
+    if source_period <= 0:
+        raise ValueError("source cadence")
     for i, (timestamp,algorithm,phase) in enumerate(frames):
         if pairs[i] != [provenance["generation"],i//2,(i+1)//2]:
             raise ValueError("crossed or misplaced pair")
         expected_kind = (23,128) if i%2 else (0,0)
         if (algorithm,phase) != expected_kind or timestamp <= last:
             raise ValueError("order")
+        planned = (pts[i//2] + pts[(i+1)//2]) // 2 - pts[0]
+        if abs(timestamp - start - planned) > source_period:
+            raise ValueError("display cadence")
+        if i and timestamp - last > (pts[(i+1)//2] - pts[(i-1)//2] + source_period) // 2 + 1000000:
+            raise ValueError("display cadence gap")
         last = timestamp
     seconds = (last-frames[0][0])/1e9
     return dict(seconds=seconds,originals=len(pts),midpoints=len(pts)-1,

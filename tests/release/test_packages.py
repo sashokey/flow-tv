@@ -23,7 +23,7 @@ def execute(*command: str | Path) -> bytes:
 
 
 def check_version(info: dict[str, object]) -> None:
-    if (info["CFBundleVersion"],info["CFBundleShortVersionString"]) != ("1.12.2","1.12.2"):
+    if (info["CFBundleVersion"],info["CFBundleShortVersionString"]) != ("1.13.1","1.13.1"):
         raise ValueError("version")
 
 
@@ -64,7 +64,7 @@ class Packages(unittest.TestCase):
             self.fail("Missing signing certificate digest")
         check_identity(digest[1], os.environ["FLOW_ANDROID_SHA256"])
         data = execute("aapt2","dump","badging",APK).decode()
-        self.assertIn("name='local.flowtv.player' versionCode='10602' versionName='1.6.2'",data)
+        self.assertIn("name='local.flowtv.player' versionCode='10701' versionName='1.7.1'",data)
         self.assertNotIn("application-debuggable",data)
         self.assertIn("leanback-launchable-activity:",data)
         with zipfile.ZipFile(APK) as archive:

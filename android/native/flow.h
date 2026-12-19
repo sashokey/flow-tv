@@ -40,7 +40,7 @@ class Engine {
     Rate src;
     std::mutex guard;
     std::condition_variable wake;
-    std::deque<Job> waiting;
+    std::deque<PendingMotion> waiting;
     bool stopping=false;
     std::thread worker;
     Job window;
@@ -74,8 +74,9 @@ class Engine {
                 std::unique_lock lock(guard);
                 wake.wait(lock,[&]{return stopping||!waiting.empty();});
                 if(stopping)return;
-                job=std::move(waiting.front());
+                job=waiting.front().lock();
                 waiting.pop_front();
+                if(!job)continue;
             }
             try{job->result=calculate(job);}
             catch(...){job->result=-1;}
@@ -94,12 +95,13 @@ public:
         try{worker=std::thread([this]{loop();});}
         catch(...){osvp_destroy(ctx);osvp_gles_enable(0);throw;}
     }
-    void submit(Job job){
+    void submit(PendingMotion job){
         std::lock_guard lock(guard);
-            if(stopping||waiting.size()>=queueDepth+5){
-                job->ready.store(true);
-                return;
-            }
+        while(!waiting.empty()&&waiting.front().expired())waiting.pop_front();
+        if(stopping||waiting.size()>=queueDepth){
+            if(auto skipped=job.lock())skipped->ready.store(true);
+            return;
+        }
         waiting.push_back(std::move(job));
         wake.notify_one();
     }

@@ -23,3 +23,15 @@ bash scripts/java-check.sh "${out}" -d "${temp}/frames" \
 java -cp "${temp}/frames" local.flowtv.player.FrameSignalsTest
 bash scripts/test-deps.sh "${out}"
 python3 -B -Werror android/tests/package_test.py "${out}"
+. scripts/native-env.sh "${out}"
+python3 -B -Werror scripts/quality.py "${out}" toolchain
+python3 -B -Werror scripts/quality.py "${out}" crates
+python3 -B -Werror scripts/rust_checks.py "${out}" verify
+export DYLD_FALLBACK_LIBRARY_PATH="${out}/tools/lib"
+cargo build --manifest-path "${out}/port/engine/Cargo.toml" --release --frozen \
+    --target-dir "${out}/host-motion" -p svpflow-capi -p svpflow1 -p svpflow2
+lib="${out}/host-motion/release"
+compile_cpp /usr/bin/clang++ -O2 -isystem "${out}/src/osvp/crates/svpflow-capi/include" \
+    android/tests/MotionTest.cpp -L"${lib}" -lopen_svpflow -lsvpflow2_vs -o "${temp}/MotionTest"
+DYLD_LIBRARY_PATH="${lib}" "${temp}/MotionTest"
+echo "MotionTest passed"

@@ -1,6 +1,7 @@
 #include <cassert>
 #include <vector>
 #include <string>
+#include <variant>
 #include "../native/sequence.h"
 
 static constexpr Rate screen{60000,1001};
@@ -31,7 +32,7 @@ static void testCadence() {
 
 struct Queue {
     std::vector<Job> jobs;
-    void submit(Job job){ jobs.push_back(job); }
+    void submit(PendingMotion job){ jobs.push_back(job.lock()); }
     void complete() {
         for(auto& job:jobs) {
             job->warp.algorithm=23;
@@ -75,9 +76,9 @@ static void testDrain(int n){
         auto value=image(i,i%3==0?0:255);
         if(i+1==n)timeline.finish(value,1);else timeline.add(value,1);
         queue.complete();
-        while(timeline.backlog()>1)timeline.show(output,INT64_MAX);
+        while(timeline.backlog()>1)timeline.show(output,timeline.next());
     }
-    while(timeline.backlog())timeline.show(output,INT64_MAX);
+    while(timeline.backlog())timeline.show(output,timeline.next());
     assert(output.order.size()==size_t(std::max(0,2*n-1)));
     assert(queue.jobs.size()==size_t(std::max(0,n-1)));
     for(int i=0;i<int(output.order.size());++i)assert(output.order[size_t(i)]==i);
@@ -92,7 +93,7 @@ static void testUniformEveryPair(){
         timeline.add(image(0,0),1);
         timeline.finish(image(1,change),1);
         queue.complete();
-        while(timeline.backlog())timeline.show(output,INT64_MAX);
+        while(timeline.backlog())timeline.show(output,timeline.next());
         assert((output.order==std::vector<int>{0,1,2}));
     }
 }
@@ -112,7 +113,7 @@ static void testQueuePressure(){
     timeline.show(output,timeline.next());
     assert(output.order.size()==1);
     queue.complete();
-    while(timeline.backlog())timeline.show(output,INT64_MAX);
+    while(timeline.backlog())timeline.show(output,timeline.next());
     assert(output.order.size()==29);
 }
 
@@ -128,9 +129,9 @@ static void testInvalidGraphOutput(){
         if(error==1)job.result=3;
         if(error==2)job.warp.algorithm=13;
         if(error==3)job.warp.phase=127;
-        timeline.show(output,INT64_MAX);
         timeline.show(output,timeline.next());
-        while(timeline.backlog())timeline.show(output,INT64_MAX);
+        timeline.show(output,timeline.next());
+        while(timeline.backlog())timeline.show(output,timeline.next());
         assert((output.order==std::vector<int>{0,2}));
         assert(timeline.visible()==image(1,10)->pts);
     }
@@ -164,6 +165,65 @@ static void testLateJobDoesNotBlockVideo(){
     assert((output.order==std::vector<int>{0,2,3,4}));
 }
 
+struct StalledWorker {
+    using Task=std::variant<Job,std::weak_ptr<Pair>>;
+    std::deque<Task> pending;
+    void submit(Task task){pending.push_back(std::move(task));}
+};
+
+static void testMotionDimensions(){
+    auto wide=motionSize({1920,1080});
+    assert(wide.w==480&&wide.h==272);
+    auto small=motionSize({640,360});
+    assert(small.w==320&&small.h==180);
+    auto invalid=motionSize({63,1080});
+    assert(!invalid.w&&!invalid.h);
+    for(auto video:{Size{64,64},Size{720,1280},Size{3840,1600},Size{854,480}}){
+        const auto analysis=motionSize(video);
+        assert(analysis.w>0 && analysis.w%8==0 && analysis.w<=480);
+        assert(analysis.h>0 && analysis.h%4==0 && analysis.h<=480);
+    }
+}
+
+static void testStalledMotionReleasesVideoSlots(){
+    StalledWorker worker;
+    Output output;
+    Sequence timeline({25,1},worker);
+    std::vector<std::weak_ptr<Pixels>> textures;
+    for(int i=0;i<80;i++){
+        auto source=image(i,i);
+        source->pts=40000*i;
+        textures.push_back(source);
+        timeline.add(source,1000000000LL+40000000LL*i);
+        if(i<3)continue;
+        const auto due=timeline.next();
+        assert(timeline.show(output,due));
+        assert(!timeline.show(output,due+40000000));
+        assert(output.order.back()==2*(i-3));
+    }
+    assert(textures.at(70).expired());
+    assert(!textures.back().expired());
+}
+
+static void testCompletedMotionCannotDelayTheNextOriginal(){
+    Queue queue;
+    Output output;
+    Sequence timeline({25,1},queue);
+    for(int i=0;i<4;++i){
+        auto source=image(i,i);
+        source->pts=40000*i;
+        timeline.add(source,1000000000+40000000*i);
+    }
+    timeline.finish({},1200000000);
+    queue.complete();
+    const auto start=timeline.next();
+    assert(timeline.show(output,start));
+    assert(!timeline.show(output,start+40000000));
+    assert(timeline.show(output,start+40000000));
+    assert(timeline.show(output,start+60000000));
+    assert((output.order==std::vector<int>{0,2,3}));
+}
+
 static void testUnavailableReadback(){
     Queue queue;
     Output output;
@@ -191,7 +251,7 @@ static void testPausedSeekAndNewGeneration(){
         timeline.add(image(start+1,60),2);
         timeline.finish(image(start+2,100),3);
         queue.complete();
-        while(timeline.backlog())timeline.show(output,INT64_MAX);
+        while(timeline.backlog())timeline.show(output,timeline.next());
     }
     assert((output.order==std::vector<int>{0,1,2,3,4,40,41,42,43,44}));
 }
@@ -311,6 +371,9 @@ int main(){
     testRoundingPreservesOrder();
     testPausedSeekAndNewGeneration();
     testCadence();
+    testMotionDimensions();
+    testStalledMotionReleasesVideoSlots();
+    testCompletedMotionCannotDelayTheNextOriginal();
     for(int count:{0,1,2,3,605})testDrain(count);
     testUniformEveryPair();
     testQueuePressure();

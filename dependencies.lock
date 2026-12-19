@@ -359,7 +359,7 @@
     "scripts/build-android.sh": "abfe33056560e91998485434e116f367123c5090712c35451d181afddb48f501",
     "scripts/build-mac.sh": "ed67e8862598ee90ce94574702612c15ddb4bcd1594239e3c5bc2a59ac622168",
     "scripts/test-mac.sh": "3a05e7cd5b76d5c8f844eceb0b1410204ff9226d47e9ba39256b82e2f60a4287",
-    "scripts/test-android.sh": "66af6c1f6e1594a2815eed6caf3fcc237b0160713808f838f1bdfa7ea3e8f13f",
+    "scripts/test-android.sh": "405bba89b344a6b719eb92397295d8bfa331c45e808db0af87c9f4ef0835c03f",
     "scripts/test-launch.sh": "0e4646bd94631417739c105c0579ee623cd4690b431d1bc6a1ba9d5f0115af11",
     "scripts/test-deps.sh": "c6a460d8fd9e69e3ef6402b3459e8d199047be634f4db419a054a473d4f27f0d",
     "scripts/cgo-clang.sh": "4dc1d331102b582101868b02a085462e5648341cc0c143393ca7811acec2dcd3",
