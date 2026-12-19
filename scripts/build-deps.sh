@@ -87,8 +87,16 @@ build_library placebo -Ddemos=false
 build_library mpv -Dcplayer=false -Dlibmpv=true -Dgl=disabled -Dgpl=false -Daudiotrack=enabled -Daaudio=enabled -Diconv=enabled -Dbuild-date=false
 
 pkgconf --libs --static mpv > "${build}/mpv.libs"
-"${target}-clang++" -shared -static-libstdc++ -Wl,-soname,libmpv.so -Wl,--no-undefined -Wl,-Bsymbolic \
-    -Wl,-z,max-page-size=16384 -Wl,--whole-archive "${prefix}/lib/libmpv.a" -Wl,--no-whole-archive \
-    -Wl,--start-group @"${build}/mpv.libs" -Wl,--end-group -laaudio -llog -ldl -o "${out}/stock/libmpv.so"
-llvm-strip --strip-unneeded "${out}/stock/libmpv.so"
-cp "${out}/stock/libmpv.so" "${out}/dist/"
+link_mpv() {
+    local library="$1/libmpv.so"
+    shift
+    "${target}-clang++" -shared -static-libstdc++ -Wl,-soname,libmpv.so -Wl,--no-undefined -Wl,-Bsymbolic \
+        -Wl,-z,max-page-size=16384 -Wl,--whole-archive "${prefix}/lib/libmpv.a" -Wl,--no-whole-archive \
+        "$@" -Wl,--start-group @"${build}/mpv.libs" -Wl,--end-group -laaudio -llog -ldl -o "${library}"
+    llvm-strip --strip-unneeded "${library}"
+}
+link_mpv "${out}/stock"
+python3 -B -Werror "${root}/scripts/decoder.py" "${out}"
+python3 -B -Werror "${root}/scripts/decoder.py" "${out}" verify
+make -C "${build}/ffmpeg" ECFLAGS="-I${src}/ffmpeg/libavcodec" flow/mediacodecdec_common.o
+link_mpv "${out}/dist" "${build}/ffmpeg/flow/mediacodecdec_common.o"

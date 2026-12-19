@@ -60,6 +60,7 @@ class PlayerPackage(unittest.TestCase):
         expected = {"assets/notices/" + p.relative_to(folder).as_posix():p for p in folder.rglob("*") if p.is_file()}
         self.assertIn("assets/notices/ndk/NOTICE.toolchain", expected)
         self.assertIn("assets/notices/osvp/CHANGES", expected)
+        self.assertIn("assets/notices/ffmpeg/CHANGES", expected)
         with zipfile.ZipFile(OUT / "FlowTV.apk") as apk:
             names = {p for p in apk.namelist() if p.startswith("assets/notices/") and not p.endswith("/")}
             self.assertEqual(names, expected.keys())

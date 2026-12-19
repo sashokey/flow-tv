@@ -78,10 +78,10 @@ class Transform(unittest.TestCase):
         dispatch = names["dispatch.rs"]
         gpu = (STOCK / REL / "gpu.rs").read_text().splitlines()
         source = (STOCK / REL / "reference.rs").read_text().splitlines()
-        pair = "".join(gpu[2762].split()[1:])
+        pair = "".join(gpu[2836].split()[1:])
         self.assertNotIn(pair, "".join(shader.split()))
-        self.assertNotIn(source[628].strip().split("(")[0], dispatch)
-        self.assertNotIn(source[1222].split("=")[1].strip(), dispatch)
+        self.assertNotIn(source[673].strip().split("(")[0], dispatch)
+        self.assertNotIn(source[1268].split("=")[1].strip(), dispatch)
 
     def test_gles_dispatch(self) -> None:
         reference = (OUT / "port/engine" / REL / "reference.rs").read_text()
@@ -174,10 +174,17 @@ class Transform(unittest.TestCase):
         self.assertTrue((OUT/"relink/src/osvp.tar.gz").is_file())
         self.assertEqual(digest(OUT/"relink/src/ffmpeg.tar.gz"),lock["archives"]["ffmpeg"]["sha256"])
 
-    def test_only_svpflow2_differs(self) -> None:
+    def test_modified_libraries_and_decoder_source(self) -> None:
         names = {"libmpv.so", "libopen_svpflow.so", "libsvpflow1_vs.so", "libsvpflow2_vs.so"}
         equal = {name for name in names if digest(OUT/"stock"/name) == digest(OUT/"dist"/name)}
-        self.assertEqual(equal,names-{"libsvpflow2_vs.so"})
+        self.assertEqual(equal,names-{"libsvpflow2_vs.so", "libmpv.so"})
+        marker = OUT / "notices/ffmpeg/CHANGES"
+        changed = OUT / "relink/modified/ffmpeg/libavcodec/mediacodecdec_common.c"
+        record_data = record(read_json(marker.read_bytes()))
+        self.assertEqual(record_data["after"],digest(OUT / "native/ffmpeg/flow" / changed.name))
+        self.assertEqual(record_data["before"],digest(OUT / "src/ffmpeg/libavcodec" / changed.name))
+        self.assertEqual(changed.read_bytes().split(b"\n",1)[1],
+                         (OUT / "native/ffmpeg/flow" / changed.name).read_bytes())
         for name in names:
             self.assertEqual((OUT/"dist"/name).read_bytes()[:4],b"\x7fELF")
 

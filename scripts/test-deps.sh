@@ -14,6 +14,8 @@ python3 -B -Werror -m unittest discover -s "${root}/tests" -p test_patches.py
 python3 -B -Werror "${root}/tests/check_patch_workflow.py" "${FLOW_CACHE:-${out}/archives}/osvp.tar.gz"
 python3 -B -Werror "${root}/tests/deps/test_inputs.py"
 python3 -B -Werror "${root}/tests/deps/check.py" "${out}"
+python3 -B -Werror "${root}/scripts/decoder.py" "${out}" verify
+python3 -B -Werror "${root}/tests/deps/test_decoder.py" "${out}"
 python3 -B -Werror "${root}/tests/deps/test_host_tools.py" "${out}"
 python3 -B -Werror "${root}/tests/deps/test_materials.py" "${out}"
 for feature in HTTP_PROTOCOL HTTPS_PROTOCOL TLS_PROTOCOL TCP_PROTOCOL HEVC_MEDIACODEC_DECODER H264_MEDIACODEC_DECODER; do

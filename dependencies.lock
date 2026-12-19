@@ -1,7 +1,7 @@
 {
   "editor": {
     "project": "flow-tv",
-    "commit": "badc0de7988e6f46fdb99d52c3214c757a8854c6",
+    "commit": "badc0de43f58be9468edc98631fef612edfbab27",
     "support": [
       "patches",
       "scripts",
@@ -133,9 +133,9 @@
     "osvp": {
       "file": "osvp.tar.gz",
       "repository": "https://github.com/Z1xus/open-svpflow",
-      "revision": "badc0de7988e6f46fdb99d52c3214c757a8854c6",
-      "sha256": "192943ea504934d061dc994dca350d2114ed8e829744320ea10b02f2077466e4",
-      "url": "https://codeload.github.com/Z1xus/open-svpflow/tar.gz/badc0de7988e6f46fdb99d52c3214c757a8854c6"
+      "revision": "badc0de43f58be9468edc98631fef612edfbab27",
+      "sha256": "74288f955c4477673d80617debedf4eb5d12950652953322c990ce6dc7252e31",
+      "url": "https://codeload.github.com/Z1xus/open-svpflow/tar.gz/badc0de43f58be9468edc98631fef612edfbab27"
     },
     "pkgconf": {
       "file": "pkgconf.tar.gz",
@@ -169,14 +169,14 @@
     "vulkan": {
       "file": "vulkan.tar.gz",
       "repository": "https://github.com/KhronosGroup/Vulkan-Headers",
-      "revision": "27673755cc88467e5d201001df7152475275a97f",
-      "sha256": "33e943c7899689f9638e0b76f615c42aa9b73b4344c0bc816f60837ed08b8da5",
-      "url": "https://codeload.github.com/KhronosGroup/Vulkan-Headers/tar.gz/27673755cc88467e5d201001df7152475275a97f"
+      "revision": "b32b336a4e540ca06c830c48deee337b6f5bca20",
+      "sha256": "6a439d5357cafce3d9bb9a6a0d1be6345983a5cd7eca43c693d18130bcf60bf3",
+      "url": "https://codeload.github.com/KhronosGroup/Vulkan-Headers/tar.gz/b32b336a4e540ca06c830c48deee337b6f5bca20"
     },
     "mypy": {
-      "file": "mypy-2.4.1-cp315-cp315-macosx_11_0_arm64.whl",
-      "url": "https://files.pythonhosted.org/packages/57/5b/e44a2edb0b25a9f1429de770e1d0238af23302671dd40c77ac5efeb0c559/mypy-2.4.1-cp315-cp315-macosx_11_0_arm64.whl",
-      "sha256": "db599d03e7d60d15f2e0a11665c18bc52a88699fcab990fdf8cecd5be8ac801c"
+      "file": "mypy-2.5.0-cp315-cp315-macosx_11_0_arm64.whl",
+      "url": "https://files.pythonhosted.org/packages/83/60/c2ec8028d27321b89284168c661c51a1cc53da1c1d2fbeeaa44daa9b23e3/mypy-2.5.0-cp315-cp315-macosx_11_0_arm64.whl",
+      "sha256": "71b74bd52dd8c603eb768afec3594ba847440deca8a96e4e35e94eb5aa3ecded"
     },
     "mypy_extensions": {
       "file": "mypy_extensions-1.2.0-py3-none-any.whl",
@@ -249,7 +249,7 @@
       "sha256": "8f3104e0d219eab74e020263cc3b7a19f5b8868bbf4778ccce2eaaa86bfe5bcf"
     }
   },
-  "cargo": "a5e7eacbe9d6699fbe1bac11d1ee80128803e437b569084707d84bb45ed915ba",
+  "cargo": "e322dbc24f287cae29387f232b14e6040a3742b7bbe5db74a0383dba1b592a20",
   "crates": {
     "cfg-if-1.0.5.crate": "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600",
     "crossbeam-deque-0.8.8.crate": "622f3fc73690be383c7214310406f28a90e6edeadc3cea882f9d71e495b9711a",
@@ -265,12 +265,12 @@
     "flow_shader.h": "52cb4bb15ade5b0e70852ea8c0e4b71ee4d4c850fffcff64af17f70fabafa86c",
     "gles.rs": "9c1fc24afd15b80294177bfed98abf70571c5facc78c6d3dca2ee79e01a99e4a",
     "lib.rs": "39bf8e9185d12f6401aaa4bb0369fe4c58514217df27a1ca83277fc2a447f05c",
-    "reference.rs": "43b6b41bff1e46c3c7e573e85deeb96b49475e6b7a14d589f5fef9ea7a0cf437"
+    "reference.rs": "8a3f3d6da69afffdef84af14c1f676272918ed146360f237895b9523e2e9dbdc"
   },
   "inputs": {
-    "gpu.rs": "779a7e39f36b233221300b4f93c1f009319985b7e4cb1509bb34eb3ac8affd97",
+    "gpu.rs": "edd1be8c5a797e4f0242fb30e024e93d27bd4b254df87b3f4e257141e70b5e9d",
     "lib.rs": "49dd81c9c7f61ac1d34dceb7a96252e7d3cc8c48d93669559712b0d6ae27fb02",
-    "reference.rs": "ec3401d7b53c10d626fa2f4f9db1c05b262b0fa78583bde01016890b7d2b790e"
+    "reference.rs": "f50297810a03a40ac6235756b5ac530b0e6dee5dae63f88522699c2d63efd5ed"
   },
   "materials": {
     "host/go/LICENSE": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
@@ -319,21 +319,24 @@
     "tools/share/doc/rust/licenses/MIT.txt": "b85dcd3e453d05982552c52b5fc9e0bdd6d23c6f8e844b984a88af32570b0cc0",
     "tools/share/doc/rust/licenses/NCSA.txt": "39cb0234065c92b9e6cee3830cbb52b1aa289aa8fe9ba2e66730fec5cf05c630",
     "tools/share/doc/rust/licenses/OFL-1.1.txt": "8eea8287e5876b539670cadb82e99f9a7afddec6f6730811be1daf25d2e9bcfd",
-    "tools/share/doc/rust/licenses/Unicode-3.0.txt": "f5062c9a188d81dfe66b56db4182dcf9e4b17c0d9b0d311a8e20b3a1b075c443"
+    "tools/share/doc/rust/licenses/Unicode-3.0.txt": "f5062c9a188d81dfe66b56db4182dcf9e4b17c0d9b0d311a8e20b3a1b075c443",
+    "src/ffmpeg/libavcodec/mediacodecdec_common.c": "265ed3a329b00a7468e5a221c770dbbe0537b28b775d4d82df338538f0ce0674",
+    "src/ffmpeg/libavcodec/mediacodec.c": "f9fb52cf6fcf6b204a339ee2addaebc8fd4563166b369f95d5228be7ac495527"
   },
   "patchOutputs": {
-    "dispatch": "44dd83d6bb238b1e454a0a6015df1d88b225452524107fe8deabffbc9c69e638"
+    "dispatch": "44dd83d6bb238b1e454a0a6015df1d88b225452524107fe8deabffbc9c69e638",
+    "native/ffmpeg/flow/mediacodecdec_common.c": "8c080c440b1d3a46bf2ae3ee5acb2504dd77722252a2cd9ef1b548703d9342d7"
   },
   "patchTools": {
     "opensvpflow/dispatch.rs": "78a1dc62fcd4745259acccc5275587a2d058f74e168e7ed9dd7c5fcdb71552bb",
-    "opensvpflow/generate.py": "34dd670b6993e773cb2fab76b091ab45ab024c9b1bd455bdab8ed79574aafb1f",
+    "opensvpflow/generate.py": "dc61a9063e48d9c2a6255d68018819b4b9bda313c341359f64032f8b050d7398",
     "opensvpflow/render.py": "22aa3e9538993cf87bf406bfecc77706757e7cf900fd6b6a27c66ad607be450d",
     "opensvpflow/shader.sh": "dbab7a1f186340078a5176dd0871fd3b32f01f9a0275e63c1df5c9d81b5587d0",
     "opensvpflow/synthesis.glsl": "3c6786e40500054507b3a4c0078f367c23442db1b74d29e01fd092d455d58753",
     "patches.py": "3e70cd87f327cc983bf5840ae71cd5b68eede93ed524f62d77f59db21054e18d",
-    "patches/gles.rs.sed": "b9f31b04d959a6173166afdd5a1029cc60e66c65ef0aa11135b210f4ebc356b5",
+    "patches/gles.rs.sed": "209da0dc912ce14bca94080f5481f974e0567c325d989416c183bf9b971a8844",
     "patches/lib.rs.sed": "a95f270b1f407136235072d28e0c61128bd46497e782c575bcec485c2a9259e6",
-    "patches/reference.rs.sed": "c43dd0e2e502dd1251ef98152f20a271dbc12001cb02abaa47a048d97c3755ff",
+    "patches/reference.rs.sed": "2a8c03f8bddd5e5902890978831dfe5f8219796dad53e7b413b06a281b977a46",
     "scripts/link-player.sh": "1f7f7fae0f27ace5524ea1fd9dff6620f0572ed2b904480721ab9ad9c8cff556",
     "scripts/patch_project.py": "5a2766817f8274bc15a72444135221f7f6692df403003235106c82dd4e1d68b9",
     "scripts/transform.sh": "475826f346bbb2a6d3ddf3f0cbe050af22057c93ea11ebbeb9b7cc3a87459c72",
@@ -358,7 +361,7 @@
     "scripts/test-mac.sh": "3a05e7cd5b76d5c8f844eceb0b1410204ff9226d47e9ba39256b82e2f60a4287",
     "scripts/test-android.sh": "66af6c1f6e1594a2815eed6caf3fcc237b0160713808f838f1bdfa7ea3e8f13f",
     "scripts/test-launch.sh": "0e4646bd94631417739c105c0579ee623cd4690b431d1bc6a1ba9d5f0115af11",
-    "scripts/test-deps.sh": "fe39ebb04ad156f6e887de657a32f7beca2aef165a2b54da70b11b6e3b54237e",
+    "scripts/test-deps.sh": "c6a460d8fd9e69e3ef6402b3459e8d199047be634f4db419a054a473d4f27f0d",
     "scripts/cgo-clang.sh": "4dc1d331102b582101868b02a085462e5648341cc0c143393ca7811acec2dcd3",
     "scripts/mac-env.sh": "d1119e4c99742c6ed97f3a1688f53fc534968149565d20e05b32dc85863a53d3",
     "scripts/verify-packages.sh": "828d545ec049cc42c8bde70f84fc0f9fb56555d4cb15a17227b39473fcd3b261",
@@ -366,7 +369,10 @@
     "scripts/host-env.sh": "20fc0eb249efcd85a4f8eac88e78f45b80b245b5d3d71e808df950f6557ea791",
     "scripts/release.sh": "11b17088cf02c179deba6b1ff0c608704b60959c40108e6c68abebee77b5c40c",
     "scripts/fetch.sh": "9116789b9574ec6fc183e1a4f9bc59192635695431280aeb13357f1b19b22cdd",
-    "scripts/build-deps.sh": "47adf512706369a4db758d08459665f933627706900bff35c4f48998fbb9bcac"
+    "scripts/build-deps.sh": "17ed4eb63e42978bbd7266bf401464fa6baa87bd602f8797cd4d1ddcca6d86d5",
+    "scripts/decoder.py": "c678558fdb8eb9651a7afdfa30cf1190cc8e0dcf40b723e8128c09183f883e06",
+    "scripts/decoder.sed": "3d131c97b6513b1dca78de113cd85c7b58c77224a4ad0dbdc1d4385840a90a3f",
+    "scripts/notices.py": "197d70eeb286ea25359edebf900b4191af64c5e4370d829697ea867ac92772dd"
   },
   "release": {
     "render/flow_shader.h": "25c32dedc3355aebd4f6c78243d2a131f4c518df25bc2711fdc127b8f4057471"
@@ -403,7 +409,7 @@
     "shellcheck": "0.12.0",
     "glslang": "16.7.0",
     "staticcheck": "2026.2.2",
-    "mypy": "2.4.1",
+    "mypy": "2.5.0",
     "xcodeBuild": "27C47",
     "checker": "4.5.0",
     "golangci-lint": "2.16.0",
@@ -412,7 +418,7 @@
   "resolved_patches": {
     "gles.rs": "f392749cff5fe61cfa0552b36b62d2b801b434cea46fe30e889f6d2fd599eb94",
     "lib.rs": "a95f270b1f407136235072d28e0c61128bd46497e782c575bcec485c2a9259e6",
-    "reference.rs": "c43dd0e2e502dd1251ef98152f20a271dbc12001cb02abaa47a048d97c3755ff"
+    "reference.rs": "2a8c03f8bddd5e5902890978831dfe5f8219796dad53e7b413b06a281b977a46"
   },
   "analyzers": {
     "shellcheck": "ef0bab89fa35e41211ebbca73777ccfec91031cd117dab0b3749d0bef922d034",
@@ -430,10 +436,10 @@
       "stock": ""
     },
     "reference.rs": {
-      "sha256": "c9ec227c371e0b55de1b41c1ef9613bb0df817b7fb06d8580695bbebe726a172",
+      "sha256": "5b6bbdd037956b3c390672fc23edfd5f3f4adc9ae1486241fc59d9b9bb4b0cdf",
       "reason": "The engine holds both source frames and core for this call. Copy creates the writable output before timing is transferred.",
-      "spans": "907-1109 1012-1023 1116-1429 1304-1304 1308-1308",
-      "stock": "907-1108 1115-1411"
+      "spans": "952-1156 1057-1068 1163-1476 1351-1351 1355-1355",
+      "stock": "952-1155 1162-1458"
     }
   },
   "hostFiles": {

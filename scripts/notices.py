@@ -9,6 +9,7 @@ import tarfile
 from validation import array, read_json, record, text, toml
 
 from inputs import ROOT, LOCK, check
+import decoder
 
 FILES = {
     "osvp": ["LICENSE"],
@@ -144,6 +145,22 @@ def write_changes(out: Path, notices: Path, relink: Path) -> None:
         (directory / "CHANGES").write_text(json.dumps(records, indent=2) + "\n")
 
 
+def decoder_materials(out: Path, notices: Path, relink: Path) -> None:
+    decoder.verify(out)
+    original = decoder.SOURCE + decoder.NAME
+    check(out / original, LOCK["materials"][original])
+    path = "libavcodec/" + decoder.NAME
+    entry = dict(path=path, operation="modified", revision=LOCK["archives"]["ffmpeg"]["revision"],
+                 before=LOCK["materials"][original], after=LOCK["patchOutputs"][decoder.OUTPUT],
+                 by=text(record(read_json((ROOT / "locales/en.json").read_bytes()))["app_name"]))
+    description = json.dumps(entry, sort_keys=True)
+    (notices / "ffmpeg/CHANGES").write_text(description + "\n")
+    target = relink / "modified/ffmpeg" / path
+    target.parent.mkdir(parents=True)
+    target.write_bytes(f"#define FLOWTV_SOURCE {json.dumps(description)}\n".encode() +
+                       (out / decoder.OUTPUT).read_bytes())
+
+
 def prepare(out: Path) -> None:
     notices, relink = out / "notices", out / "relink"
     if notices.exists() or relink.exists():
@@ -160,6 +177,7 @@ def prepare(out: Path) -> None:
     runtime_files(out, notices / "ndk", "tools/android-ndk-r30/")
     runtime_files(out, notices / "rust", "tools/share/doc/rust/")
     write_changes(out, notices, relink)
+    decoder_materials(out, notices, relink)
     write_summary(out, notices)
     for file in sorted((out / "prefix/lib").glob("*.a")):
         with file.open("rb") as stream:
