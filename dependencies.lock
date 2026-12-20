@@ -8,6 +8,7 @@
       "opensvpflow"
     ],
     "editable": [
+      "crates/svpflow1/src/analyse/metric.rs",
       "crates/svpflow2/src/lib.rs",
       "crates/svpflow2/src/reference.rs",
       "crates/svpflow2/src/gles.rs"
@@ -262,12 +263,14 @@
     "wasm_sync-0.1.2.crate": "cff360cade7fec41ff0e9d2cda57fe58258c5f16def0e21302394659e6bbb0ea"
   },
   "generated": {
+    "metric.rs": "a1c739a75cabc9c778e9400d9f51d05ae5c19ab91b28b7665581e6e41e7f9e21",
     "flow_shader.h": "52cb4bb15ade5b0e70852ea8c0e4b71ee4d4c850fffcff64af17f70fabafa86c",
     "gles.rs": "9c1fc24afd15b80294177bfed98abf70571c5facc78c6d3dca2ee79e01a99e4a",
     "lib.rs": "39bf8e9185d12f6401aaa4bb0369fe4c58514217df27a1ca83277fc2a447f05c",
     "reference.rs": "8a3f3d6da69afffdef84af14c1f676272918ed146360f237895b9523e2e9dbdc"
   },
   "inputs": {
+    "metric.rs": "1555aac719376d04229660514307283d480aa25fda951315373e41d1e16bcaf8",
     "gpu.rs": "edd1be8c5a797e4f0242fb30e024e93d27bd4b254df87b3f4e257141e70b5e9d",
     "lib.rs": "49dd81c9c7f61ac1d34dceb7a96252e7d3cc8c48d93669559712b0d6ae27fb02",
     "reference.rs": "f50297810a03a40ac6235756b5ac530b0e6dee5dae63f88522699c2d63efd5ed"
@@ -328,6 +331,8 @@
     "native/ffmpeg/flow/mediacodecdec_common.c": "8c080c440b1d3a46bf2ae3ee5acb2504dd77722252a2cd9ef1b548703d9342d7"
   },
   "patchTools": {
+    "opensvpflow/block_difference.cpp": "e7d61838b1ea0cc52e82cbd1b7d047ded2748590885e3ab9c1e828c6db76c709",
+    "patches/metric.rs.sed": "9a48294b937aed4f31266c56dc1da028a36f72853afa4abe322874aff5366f22",
     "opensvpflow/dispatch.rs": "78a1dc62fcd4745259acccc5275587a2d058f74e168e7ed9dd7c5fcdb71552bb",
     "opensvpflow/generate.py": "dc61a9063e48d9c2a6255d68018819b4b9bda313c341359f64032f8b050d7398",
     "opensvpflow/render.py": "22aa3e9538993cf87bf406bfecc77706757e7cf900fd6b6a27c66ad607be450d",
@@ -338,18 +343,18 @@
     "patches/lib.rs.sed": "a95f270b1f407136235072d28e0c61128bd46497e782c575bcec485c2a9259e6",
     "patches/reference.rs.sed": "2a8c03f8bddd5e5902890978831dfe5f8219796dad53e7b413b06a281b977a46",
     "scripts/link-player.sh": "1f7f7fae0f27ace5524ea1fd9dff6620f0572ed2b904480721ab9ad9c8cff556",
-    "scripts/patch_project.py": "5a2766817f8274bc15a72444135221f7f6692df403003235106c82dd4e1d68b9",
+    "scripts/patch_project.py": "74e8c4b0c9e4d3db45145a24bfcbdd3bd4189a38a5d08e9cbff4090ed8dfb98e",
     "scripts/transform.sh": "475826f346bbb2a6d3ddf3f0cbe050af22057c93ea11ebbeb9b7cc3a87459c72",
-    "scripts/verify-engine.py": "95ec81e27415664017423620db019c11b55fc729a272d26080bb515d18a15f72",
-    "scripts/rust_checks.py": "eef36fec3333445371836252fe541e0bfdb6f690ca4c024562d9de0da7c64c69",
+    "scripts/verify-engine.py": "c8e1fb67d78734b8d4c3ea38870f598b0fa2f4e278e5a11d890d54c441811e80",
+    "scripts/rust_checks.py": "b4fa7718c18be479cbdfb94c84a31fe969974cf626ca17bdd08b49f8abbdbefc",
     "scripts/shaders.py": "fbc53cfe2442f22c73780489261ae7f733aaae7adc37ee6454c9932d5831d6e3",
-    "scripts/inputs.py": "6885a16b28d97cb74965dc9903b3a1d9a1ebe12df650f6e9c98f2f2e2cafecda",
-    "scripts/build-engine.sh": "68f3662bc36ebf4b34744a92f2ce04c9de377a677b39fb3dd15d6b1549fa4238",
+    "scripts/inputs.py": "b642b256d690485a46cb75a00e57a0c20f8a1b679064011a345bcd5d5a8385f6",
+    "scripts/build-engine.sh": "adc4452c702eaef200da45226b0121c239dcff10deecdef12bd4a1f63f2d72b8",
     "scripts/quality.py": "fd801490a001d6b2464ed1b06692a95e45e2713383d57d5a5747194ac9acc73f",
     "scripts/java-check.sh": "518e7c98d644e2044f5228b72fcd5abb43ff567f8f51fba966869a841c83fc22",
     "scripts/android.astub": "fabeb3dce3673eb24dee6ce6be5a80120671450ba0757a18dee254938dda5d86",
     "scripts/native-warnings.sh": "1b2db12495b2f58e0b7fe5dc895f76fc4789f9e490a9342f4ea6070c3874600f",
-    "scripts/check-rust.sh": "ff1cee6ee0c3a95d651f55fb618afdfe9bcd69fbaff5ec52c85ec84bb594f97b",
+    "scripts/check-rust.sh": "a3d54fb7a07284547d77c1982a9a58a5ac0e7a09ed4a22b3e4654ef15e7ad286",
     "scripts/python_policy.py": "4bdfa521ac05bb9171dc5468e6a4eb94497b3ce2f72412a9da430dab84186ea7",
     "scripts/python-check.sh": "992f8efa1ea187af5a83dd7bda877e7a1540011d32276e45d8aca8959cae3bd8",
     "scripts/validation.py": "2798342f46c9dc036a16bbd7d05cbb8ebc6aba74a1591328b5fc58824bd703d5",
@@ -359,7 +364,7 @@
     "scripts/build-android.sh": "abfe33056560e91998485434e116f367123c5090712c35451d181afddb48f501",
     "scripts/build-mac.sh": "ed67e8862598ee90ce94574702612c15ddb4bcd1594239e3c5bc2a59ac622168",
     "scripts/test-mac.sh": "3a05e7cd5b76d5c8f844eceb0b1410204ff9226d47e9ba39256b82e2f60a4287",
-    "scripts/test-android.sh": "405bba89b344a6b719eb92397295d8bfa331c45e808db0af87c9f4ef0835c03f",
+    "scripts/test-android.sh": "0b6dfe634e04dea25f8ebc90147ba3af0406913179d1d70a42d2f14f28d12827",
     "scripts/test-launch.sh": "0e4646bd94631417739c105c0579ee623cd4690b431d1bc6a1ba9d5f0115af11",
     "scripts/test-deps.sh": "c6a460d8fd9e69e3ef6402b3459e8d199047be634f4db419a054a473d4f27f0d",
     "scripts/cgo-clang.sh": "4dc1d331102b582101868b02a085462e5648341cc0c143393ca7811acec2dcd3",
@@ -372,7 +377,7 @@
     "scripts/build-deps.sh": "17ed4eb63e42978bbd7266bf401464fa6baa87bd602f8797cd4d1ddcca6d86d5",
     "scripts/decoder.py": "c678558fdb8eb9651a7afdfa30cf1190cc8e0dcf40b723e8128c09183f883e06",
     "scripts/decoder.sed": "3d131c97b6513b1dca78de113cd85c7b58c77224a4ad0dbdc1d4385840a90a3f",
-    "scripts/notices.py": "197d70eeb286ea25359edebf900b4191af64c5e4370d829697ea867ac92772dd"
+    "scripts/notices.py": "705a84d40614ffac433fd1f2dbf7c5f3ca9230c731e1b3394346f9f26ddb58c4"
   },
   "release": {
     "render/flow_shader.h": "25c32dedc3355aebd4f6c78243d2a131f4c518df25bc2711fdc127b8f4057471"
@@ -416,6 +421,7 @@
     "jdkDistribution": "Temurin 27.0.1.1+4"
   },
   "resolved_patches": {
+    "metric.rs": "9a48294b937aed4f31266c56dc1da028a36f72853afa4abe322874aff5366f22",
     "gles.rs": "f392749cff5fe61cfa0552b36b62d2b801b434cea46fe30e889f6d2fd599eb94",
     "lib.rs": "a95f270b1f407136235072d28e0c61128bd46497e782c575bcec485c2a9259e6",
     "reference.rs": "2a8c03f8bddd5e5902890978831dfe5f8219796dad53e7b413b06a281b977a46"
@@ -429,6 +435,12 @@
     "golangci-lint": "aba30098b60b72d4ea7d4567e9116eefb2d4691b85cb5ecd275d13bb37063de9"
   },
   "unsafeReviews": {
+    "metric.rs": {
+      "sha256": "75dbc1a58cb41873cf5608702cc81543007e8eaa51d1d32f87a00eddd6ad8e74",
+      "reason": "The caller checks both slice extents with saturating arithmetic and restricts width to 8, 16 or 32 bytes and height to 1 through 32 rows. The kernel reads only these rows synchronously and never retains either pointer.",
+      "spans": "4-7 11-13",
+      "stock": ""
+    },
     "gles.rs": {
       "sha256": "20cbdafd7a8daac837981f7244ec698608952d2af0eff9cf1304a46589149726",
       "reason": "Unique C exports match flow.h. The caller supplies a live Warp and a matching callback. It copies job buffers synchronously before their owners drop.",
@@ -472,7 +484,7 @@
     "mac/cmd/checktypes/main.go": "2107be9c1ddfbf0222f5007581db7b9f1de2467d00961db6e22d88001f912961",
     "mac/cmd/checktypes/inferred.go": "2922160fef248fdf7027a3768bccbd6d8e8d247cee899e5c5e47c137f3c8e3f1"
   },
-  "jni": "ec4b2ecf097e1ba10c0ecea0ea82f5ad7c0d8c9df2c8d87ed803b069206670ea",
+  "jni": "137f485fdf6352e2655b03a7915387ea39ed7862cabf99b71c05a4072bfa4f16",
   "nativeFiles": {
     "bin/cargo": "432da83b271c72c79fcb29a09d71a29f1fc6e7ccb09253545b7b0e1175908808",
     "bin/cargo-clippy": "89f22e83b7530e161335f56c324c58f923a94cec3bda4b55526bb8d1a4ccd104",

@@ -43,7 +43,7 @@ public:
     double position=0,duration=0,fps=0,estimated=0,width=0,height=0;
     bool buffering=false,loaded=false;
     ~Movie(){if(mp)mpv_terminate_destroy(mp);}
-    void open(jobject surface,int fd,int64_t from,const VerifiedSource& source,bool paused){
+    void openPaused(jobject surface,int fd,int64_t from,const VerifiedSource& source){
         if(!mp)throw std::runtime_error("mpv_create");
         option("config","no");
         option("terminal","no");
@@ -71,7 +71,7 @@ public:
         option("cache-on-disk","no");
         option("resume-playback","no");
         option("audio-delay","0.480");
-        option("pause",paused?"yes":"no");
+        option("pause","yes");
         if(from>0)option("start",seconds(from));
         if(source.end>0)option("end",seconds(source.end));
         if(source.remote())networkOptions(source);

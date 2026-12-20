@@ -7,7 +7,7 @@ from io import TextIOBase
 from collections.abc import Iterator, Mapping
 from validation import record, is_array, read_json, text
 
-from inputs import LOCK, ROOT, check
+from inputs import LOCK, ROOT, check, engine_source
 
 MODULE = Path("crates/svpflow2/src")
 
@@ -25,16 +25,20 @@ def unsafe_regions(name: str, key: str) -> set[tuple[int, int]]:
 
 def reviewed_lines(stock: Path, generated: Path) -> dict[str, set[int]]:
     for name, digest in LOCK["inputs"].items():
-        check(stock / name, digest)
+        check(stock.parents[2] / engine_source(name), digest)
     if (stock / "gles.rs").exists():
         raise ValueError("unexpected upstream GLES module")
     owned: dict[str, set[int]] = {}
     for path in LOCK["editor"]["editable"]:
         name = Path(path).name
-        check(generated / name, LOCK["generated"][name])
-        original = stock / name
+        source = engine_source(name)
+        if source != Path(path):
+            raise ValueError(f"Invalid engine source: {path}")
+        changed = generated.parents[2] / source
+        check(changed, LOCK["generated"][name])
+        original = stock.parents[2] / source
         before = original.read_text().splitlines() if original.exists() else []
-        after = (generated / name).read_text().splitlines()
+        after = changed.read_text().splitlines()
         regions = unsafe_regions(name, "stock")
         lines: set[int] = set()
         reviewed: list[str] = []

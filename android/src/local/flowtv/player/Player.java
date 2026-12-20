@@ -47,7 +47,8 @@ public final class Player extends Activity {
     static native void pause(boolean paused);
     static native void seek(long target);
     private static native void available(int ticket);
-    static native int play(int ticket, Surface screen, int fd, float hz, long start, @Nullable SourceSpec remote, boolean paused);
+    static native int play(int ticket, Surface screen, int fd, WindowMode mode, long start,
+                           @Nullable SourceSpec remote, boolean paused);
 
     public static void listen(SurfaceTexture texture,int token) {
         texture.setOnFrameAvailableListener(t -> available(token),new android.os.Handler(initialized(FrameSignals.current()).getLooper()));

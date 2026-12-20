@@ -59,7 +59,7 @@ class Materials(unittest.TestCase):
         self.assertEqual(index.read_bytes(), (RELINK / "modified/CHANGES").read_bytes())
         records = [record(item) for item in array(read_json(index.read_bytes()))]
         names = {Path(text(item["path"])).name for item in records}
-        expected_names = {"lib.rs", "reference.rs", "gles.rs", "flow_shader.h"}
+        expected_names = {"lib.rs", "reference.rs", "gles.rs", "metric.rs", "flow_shader.h"}
         self.assertEqual(names, expected_names)
         for item in records:
             name = Path(text(item["path"])).name

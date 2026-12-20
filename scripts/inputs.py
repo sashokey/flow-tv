@@ -14,6 +14,14 @@ from typing import NotRequired, TypedDict
 from validation import array, read_json, record, strings, text
 
 
+def engine_source(name: str) -> Path:
+    if name == "metric.rs":
+        return Path("crates/svpflow1/src/analyse/metric.rs")
+    if name in ("lib.rs", "reference.rs", "gles.rs", "gpu.rs"):
+        return Path("crates/svpflow2/src") / name
+    raise ValueError(f"Unknown engine input: {name}")
+
+
 class Archive(TypedDict):
     file: str
     url: str

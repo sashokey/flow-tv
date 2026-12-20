@@ -1,16 +1,10 @@
 #pragma once
 #include "timing.h"
+#include "foreign.h"
 #include <vector>
 #include <array>
-#include <span>
 #include <limits>
 
-template<class T> std::span<T> foreignBuffer(T* address,size_t length){
-    if(!address || length>SIZE_MAX/sizeof(T))return {};
-#pragma clang unsafe_buffer_usage begin
-    return std::span<T>(address,length);
-#pragma clang unsafe_buffer_usage end
-}
 struct GpuParams {
     int algorithm,width,height,cx,cy,pel,blockW,blockH,originX,originY,phase,sad,linear,cubic,ref,offsetX,offsetY;
     float blend;

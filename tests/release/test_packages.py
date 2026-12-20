@@ -64,7 +64,7 @@ class Packages(unittest.TestCase):
             self.fail("Missing signing certificate digest")
         check_identity(digest[1], os.environ["FLOW_ANDROID_SHA256"])
         data = execute("aapt2","dump","badging",APK).decode()
-        self.assertIn("name='local.flowtv.player' versionCode='10701' versionName='1.7.1'",data)
+        self.assertIn("name='local.flowtv.player' versionCode='10801' versionName='1.8.1'",data)
         self.assertNotIn("application-debuggable",data)
         self.assertIn("leanback-launchable-activity:",data)
         with zipfile.ZipFile(APK) as archive:

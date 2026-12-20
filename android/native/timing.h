@@ -32,6 +32,14 @@ inline Rate rate(double v){
 }
 using Ns=int64_t;
 
+inline Rate displayRate(double hz){
+    constexpr double tolerance=0.005;
+    for(auto mode:{Rate{50,1},Rate{60000,1001},Rate{60,1}}){
+        if(std::abs(hz-mode.fps())<tolerance)return mode;
+    }
+    return rate(hz);
+}
+
 inline Rate target(Rate src,Rate screen){
     if(src.n<=0||src.d<=0||screen.n<=0||screen.d<=0)return {};
     return 2*src.n*screen.d<=screen.n*src.d ? Rate{2*src.n,src.d} : Rate{};

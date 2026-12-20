@@ -42,7 +42,7 @@ case "$2" in
         export CARGO_ENCODED_RUSTFLAGS
         CARGO_ENCODED_RUSTFLAGS=$(printf '%s\037%s\037%s' '-Ctarget-cpu=cortex-a8' '-Clink-arg=-Wl,-z,max-page-size=16384' "--remap-path-prefix=${out}=.")
         export CARGO_TARGET_DIR="${out}/rust-gles"
-        cargo clippy --release --frozen --target armv7-linux-androideabi -p svpflow2 --no-deps --message-format=json -- \
+        cargo clippy --release --frozen --target armv7-linux-androideabi -p svpflow1 -p svpflow2 --no-deps --message-format=json -- \
             "${checks[@]}" | python3 -B -Werror "${root}/scripts/rust_checks.py" "${out}"
         ;;
     *) exit 2 ;;

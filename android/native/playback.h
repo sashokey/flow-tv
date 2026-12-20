@@ -125,3 +125,16 @@ public:
         return true;
     }
 };
+
+class Startup {
+    std::optional<int64_t> loadedAt;
+public:
+    bool timedOutWaitingForFormat(int64_t now){
+        constexpr int64_t metadataTimeoutNs=5000000000;
+        if(!loadedAt)loadedAt=now;
+        return now-*loadedAt>=metadataTimeoutNs;
+    }
+    static void prepare(Timeline& timeline,int pendingPause){
+        if(pendingPause>=0)timeline.setPaused(pendingPause==1);
+    }
+};

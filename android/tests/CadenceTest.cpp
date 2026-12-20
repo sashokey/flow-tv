@@ -17,6 +17,11 @@ static void testCadence() {
         }
     }
     assert(!target({30,1},screen).n);
+    assert(target({30,1},displayRate(59.999)).n==60);
+    assert(!target({30,1},displayRate(59.94006)).n);
+    assert(target({30000,1001},displayRate(59.94)).n==60000);
+    assert(target({25,1},displayRate(49.999)).n==50);
+    assert(!displayRate(0).n);
     assert(!target({0,1},screen).n);
     assert(!target({24,0},screen).n);
     auto fitted=fit(3840,2160,1920,1080);
@@ -50,11 +55,16 @@ struct Queue {
 
 struct Output {
     std::vector<int> order;
-    void video(const Image& image){order.push_back(2*int(image->texture));}
-    void render(const std::array<Image,2>& pair,const Warp& warp) {
+    std::vector<Ns> targets;
+    void video(const Image& image,Ns target=0){
+        order.push_back(2*int(image->texture));
+        targets.push_back(target);
+    }
+    void render(const std::array<Image,2>& pair,const Warp& warp,Ns target=0) {
         assert(pair[1]->texture==pair[0]->texture+1);
         assert(warp.phase==128 && warp.algorithm==23);
         order.push_back(2*int(pair[0]->texture)+1);
+        targets.push_back(target);
     }
     void swap(){}
 };
@@ -95,6 +105,35 @@ static void testUniformEveryPair(){
         queue.complete();
         while(timeline.backlog())timeline.show(output,timeline.next());
         assert((output.order==std::vector<int>{0,1,2}));
+    }
+}
+
+static void testDisplayDeadlines(){
+    static_assert(submissionLead==36000000 && audioOffset==480000000 && threads==4);
+    for(auto fps:{Rate{24000,1001},Rate{24,1},Rate{25,1},Rate{30000,1001},Rate{30,1}}){
+        Queue queue;
+        Output output;
+        Sequence timeline(fps,queue);
+        for(int i=0;i<3;i++){
+            auto frame=image(i,0);
+            frame->pts=stamp(i,fps)/1000;
+            timeline.add(frame,1000000000+stamp(i,fps));
+        }
+        timeline.finish({},1200000000);
+        queue.complete();
+        const Ns first=timeline.next()+submissionLead;
+        const Ns resume=200000000;
+        while(timeline.backlog()){
+            if(output.order.size()==2)timeline.resume(resume);
+            const auto start=timeline.next();
+            assert(timeline.show(output,start+1000000));
+            assert(output.targets.back()==start+submissionLead);
+        }
+        assert(output.targets.size()==5);
+        assert(output.targets.front()==first);
+        assert(output.targets.at(1)==first+stamp(1,fps)/2);
+        assert(output.targets.at(2)==first+stamp(1,fps)+resume);
+        assert(output.targets.back()==first+stamp(2,fps)+resume);
     }
 }
 
@@ -246,7 +285,9 @@ static void testPausedSeekAndNewGeneration(){
         Sequence timeline({24,1},queue);
         int start=batch*20;
         auto first=image(start,0);
+        const auto previous=output.targets.size();
         timeline.preview(output,first);
+        assert(output.targets.size()==previous+1 && output.targets.back()==0);
         timeline.add(first,1);
         timeline.add(image(start+1,60),2);
         timeline.finish(image(start+2,100),3);
@@ -376,6 +417,7 @@ int main(){
     testCompletedMotionCannotDelayTheNextOriginal();
     for(int count:{0,1,2,3,605})testDrain(count);
     testUniformEveryPair();
+    testDisplayDeadlines();
     testQueuePressure();
     testLateJobDoesNotBlockVideo();
     testUnavailableReadback();

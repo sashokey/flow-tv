@@ -1,7 +1,7 @@
 from pathlib import Path
 import sys
 
-from inputs import ROOT, LOCK, check
+from inputs import ROOT, LOCK, check, engine_source
 from rust_checks import reviewed_lines
 from shaders import compile_shader
 
@@ -16,13 +16,13 @@ def verify_inputs(base: Path) -> None:
     if (base / "gles.rs").exists():
         raise ValueError("already transformed")
     for name, digest in LOCK["inputs"].items():
-        check(base / name, digest)
+        check(base.parents[2] / engine_source(name), digest)
 
 
 def verify_generated(base: Path, stock: Path) -> None:
     check(Path("dispatch"), LOCK["patchOutputs"]["dispatch"])
     for name, digest in LOCK["generated"].items():
-        check(Path(name) if name == "flow_shader.h" else base / name, digest)
+        check(Path(name) if name == "flow_shader.h" else base.parents[2] / engine_source(name), digest)
     reviewed_lines(stock, base)
 
 

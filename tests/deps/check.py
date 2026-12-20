@@ -45,6 +45,16 @@ class Transform(unittest.TestCase):
         self.assertNotEqual(self.run_transform(source,self.dest).returncode,0)
         self.assertFalse((self.dest/"flow_shader.h").exists())
 
+    def test_changed_motion_input_rejected(self) -> None:
+        source = self.dest.parent / "damaged"
+        shutil.copytree(STOCK, source)
+        with (source / "crates/svpflow1/src/analyse/metric.rs").open("ab") as file:
+            file.write(b"x")
+        result = self.run_transform(source,self.dest)
+        self.assertNotEqual(result.returncode,0)
+        self.assertIn(b"metric.rs",result.stderr)
+        self.assertFalse((self.dest / "engine").exists())
+
     def test_corrupted_cache(self) -> None:
         import os
         cache = self.dest.parent / "cache"
@@ -122,12 +132,14 @@ class Transform(unittest.TestCase):
         after = inventory(self.dest/"engine")
         updated = {key for key in before.keys() | after.keys() if before.get(key) != after.get(key)}
         expected = {REL / name for name in ["lib.rs","reference.rs","gles.rs"]}
+        expected.add(Path("crates/svpflow1/src/analyse/metric.rs"))
         self.assertEqual(updated, expected)
         self.assertNotEqual(self.run_transform(self.dest/"engine",self.dest.parent/"again").returncode,0)
         self.assertNotEqual(self.run_transform(STOCK,self.dest).returncode,0)
         hashes = parse_lock((ROOT/"dependencies.lock").read_bytes())["generated"]
         for name,value in hashes.items():
-            path = self.dest/"flow_shader.h" if name=="flow_shader.h" else self.dest/"engine"/REL/name
+            module = Path("crates/svpflow1/src/analyse") if name == "metric.rs" else REL
+            path = self.dest/"flow_shader.h" if name=="flow_shader.h" else self.dest/"engine"/module/name
             self.assertEqual(digest(path),value,name)
 
     def test_binary_privacy(self) -> None:
@@ -177,7 +189,11 @@ class Transform(unittest.TestCase):
     def test_modified_libraries_and_decoder_source(self) -> None:
         names = {"libmpv.so", "libopen_svpflow.so", "libsvpflow1_vs.so", "libsvpflow2_vs.so"}
         equal = {name for name in names if digest(OUT/"stock"/name) == digest(OUT/"dist"/name)}
-        self.assertEqual(equal,names-{"libsvpflow2_vs.so", "libmpv.so"})
+        expected = {"libopen_svpflow.so"}
+        self.assertEqual(equal,expected)
+        engine = "libsvpflow1_vs.so"
+        patched = OUT/"rust-gles/armv7-linux-androideabi/release"/engine
+        self.assertEqual(digest(OUT/"dist"/engine),digest(patched))
         marker = OUT / "notices/ffmpeg/CHANGES"
         changed = OUT / "relink/modified/ffmpeg/libavcodec/mediacodecdec_common.c"
         record_data = record(read_json(marker.read_bytes()))

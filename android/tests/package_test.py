@@ -9,6 +9,17 @@ OUT = Path(sys.argv.pop(1)).resolve()
 
 
 class PlayerPackage(unittest.TestCase):
+    def test_native_rate_selection(self) -> None:
+        with zipfile.ZipFile(OUT / "FlowTV.apk") as apk:
+            player = apk.read("lib/armeabi-v7a/libflowtv.so")
+            dex = apk.read("classes.dex")
+            self.assertTrue(b"matchDisplayRate\x00" in player)
+            self.assertTrue(b"eglPresentationTimeANDROID\x00" in player)
+            self.assertTrue(b"matchDisplayRate" in dex)
+            self.assertTrue(b"preferredDisplayModeId" in dex)
+            self.assertFalse(b"ffprobe" in dex)
+            self.assertFalse(b"Screening;" in dex)
+
     def test_analysis_is_compile_only(self) -> None:
         with zipfile.ZipFile(OUT / "FlowTV.apk") as apk:
             for name in apk.namelist():
@@ -78,6 +89,8 @@ class PlayerPackage(unittest.TestCase):
             self.assertIn("assets/notices/osvp/CHANGES", names)
             for name in expected:
                 data = apk.read(name)
+                if name.endswith(("/libsvpflow1_vs.so", "/libsvpflow2_vs.so")):
+                    self.assertTrue(data == (OUT / "dist" / Path(name).name).read_bytes())
                 for marker in (b"/Users/",b"/private/var/folders/"):
                     self.assertFalse(marker in data, name)
             player = apk.read("lib/armeabi-v7a/libflowtv.so")

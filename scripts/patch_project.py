@@ -8,7 +8,6 @@ import inputs as archive_tools
 
 
 ROOT = Path(__file__).resolve().parents[1]
-MODULE = Path("crates/svpflow2/src")
 
 
 def reference_files(original: Path, dispatch: Path) -> dict[str, bytes]:
@@ -24,7 +23,7 @@ def inputs(original: Path) -> dict[str, bytes]:
 
 def record(root: Path, lock: archive_tools.Lock, name: str, script: bytes, resolved: bytes, output: bytes) -> None:
     if name not in lock["editor"]["editable"]:
-        raise ValueError(f"Only the svpflow2 GLES port is editable: {name}")
+        raise ValueError(f"Unsupported engine edit: {name}")
     file = Path(name).name
     path = f"patches/{file}.sed"
     (root / path).write_bytes(script)
@@ -54,11 +53,11 @@ def apply(original: Path, lock: archive_tools.Lock) -> None:
     archive_tools.check(dispatch, lock["patchOutputs"]["dispatch"])
     files = reference_files(original, dispatch)
     targets = lock["editor"]["editable"]
-    if {str(MODULE / name) for name in lock["resolved_patches"]} != set(targets):
+    if {str(archive_tools.engine_source(name)) for name in lock["resolved_patches"]} != set(targets):
         raise ValueError("Invalid patch targets")
     for name in targets:
-        require(Path(name).parent == MODULE and name.endswith(".rs"), f"Invalid target: {name}")
         file = Path(name).name
+        require(archive_tools.engine_source(file) == Path(name), f"Invalid target: {name}")
         script = expand((ROOT / "patches" / (file + ".sed")).read_bytes(), files)
         require(digest(script) == lock["resolved_patches"][file], f"Invalid resolved patch: {file}")
         patch = Path(file + ".sed")

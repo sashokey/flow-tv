@@ -237,7 +237,23 @@ static void testInterruptedPlayback(){
     assert(playbackStalled(false,false,16000000000LL));
 }
 
+static void testStartup(){
+    Startup startup;
+    assert(!startup.timedOutWaitingForFormat(1000000000));
+    assert(!startup.timedOutWaitingForFormat(5999999999));
+    assert(startup.timedOutWaitingForFormat(6000000000));
+    Timeline timeline(0,0);
+    startup.prepare(timeline,1);
+    assert(timeline.paused());
+    startup.prepare(timeline,0);
+    assert(!timeline.paused());
+    timeline.setPaused(true);
+    startup.prepare(timeline,-1);
+    assert(timeline.paused());
+}
+
 int main(){
+    testStartup();
     testInterruptedPlayback();
     testLateSeekRecovery();
     testResumeAtVisiblePosition();

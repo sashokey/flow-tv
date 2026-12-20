@@ -13,9 +13,14 @@ for test in CadenceTest PlaybackTest SurfaceTest; do
     "${temp}/${test}"
     echo "${test} passed"
 done
+compile_cpp clang++ -O3 android/tests/BlockDifferenceTest.cpp opensvpflow/block_difference.cpp -o "${temp}/difference"
+"${temp}/difference"
+echo "BlockDifferenceTest passed"
 src=android/src/local/flowtv/player
-bash scripts/java-check.sh "${out}" -d "${temp}" "${src}"/{PlaybackControls,OverlayLayout,Lifetime,NetworkAccess,Buffering}.java android/tests/{ControlsTest,OverlayLayoutTest,LifetimeTest,PermissionTest,BufferingTest}.java
-for test in ControlsTest OverlayLayoutTest LifetimeTest PermissionTest BufferingTest; do
+bash scripts/java-check.sh "${out}" -d "${temp}" \
+    "${src}"/{PlaybackControls,OverlayLayout,Lifetime,NetworkAccess,Buffering,Refresh}.java \
+    android/tests/{ControlsTest,OverlayLayoutTest,LifetimeTest,PermissionTest,BufferingTest,RefreshTest}.java
+for test in ControlsTest OverlayLayoutTest LifetimeTest PermissionTest BufferingTest RefreshTest; do
     java -cp "${temp}" "local.flowtv.player.${test}"
 done
 bash scripts/java-check.sh "${out}" -d "${temp}/frames" \

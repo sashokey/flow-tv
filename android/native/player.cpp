@@ -79,7 +79,9 @@ class PlaybackSession {
     JNIEnv* env;
     jclass activity;
     int key;
-    Rate hz;
+    jobject windowMode;
+    Ns refreshInterval=0;
+    Startup startup;
     Timeline timeline;
     Display view;
     Movie movie;
@@ -103,16 +105,44 @@ class PlaybackSession {
         worker=std::make_unique<Engine>(fps);
         sequence=std::make_unique<Sequence<Engine>>(fps,*worker);
     }
+    Rate matchDisplayRate(){
+        auto type=env->GetObjectClass(windowMode);
+        auto method=type?env->GetMethodID(type,"matchDisplayRate","(D)F"):nullptr;
+        const auto actual=method?env->CallFloatMethod(windowMode,method,fps.fps()):0.f;
+        if(env->ExceptionCheck())env->ExceptionClear();
+        Rate refresh=displayRate(double(actual));
+        if(!refresh.n)throw std::runtime_error("refresh");
+        return refresh;
+    }
     void configure(){
         fps=rate(movie.fps);
         if(!fps.n)fps=rate(movie.estimated);
         size=fit(int(movie.width),int(movie.height),view.screen.w,view.screen.h);
         if(!fps.n||size.w<64||size.h<64)throw std::domain_error("format");
-        doubled=target(fps,hz).n!=0;
+        const Rate refresh=matchDisplayRate();
+        if(!selected())return;
+        refreshInterval=stamp(1,refresh);
+        doubled=target(fps,refresh).n!=0;
         if(doubled){
             timeline.cadence(stamp(1,fps));
             startGraph();
         }else movie.audioDelay(0);
+        {
+            std::lock_guard lock(commands.guard);
+            if(!selected())return;
+            Startup::prepare(timeline,commands.pause.exchange(-1));
+        }
+        preview=timeline.paused();
+        if(!preview&&commands.seek<0)movie.pause(false);
+        lastActivity=now();
+    }
+    void startWhenReady(){
+        if(fps.n||!movie.loaded||!active)return;
+        if((movie.fps>0||movie.estimated>0)&&movie.width>0&&movie.height>0){
+            configure();
+        }else if(!movie.buffering&&startup.timedOutWaitingForFormat(now())){
+            throw std::domain_error("missing video timing");
+        }
     }
     void resetGraph(){
         sequence.reset();
@@ -170,11 +200,7 @@ class PlaybackSession {
             if(sequence->show(view,now()))timeline.presented(sequence->visible());
     }
     void consume(){
-        if(commands.frames<=0||timeline.waiting())return;
-        if(!fps.n){
-            if(!movie.loaded||(movie.fps==0.0&&movie.estimated==0.0)||movie.width<=0||movie.height<=0)return;
-            configure();
-        }
+        if(!fps.n||commands.frames<=0||timeline.waiting())return;
         if(sequence&&!view.available())return;
         {
             std::lock_guard lock(commands.guard);
@@ -218,7 +244,7 @@ class PlaybackSession {
     void events(){
         if(active&&!movie.alive(timeline)){
             active=false;
-            ending=now()+3*view.interval;
+            ending=now()+3*refreshInterval;
         }
         std::lock_guard lock(commands.guard);
         if(!selected())return;
@@ -228,18 +254,18 @@ class PlaybackSession {
         commands.buffering=!received||movie.buffering||timeline.waiting();
     }
 public:
-    PlaybackSession(JNIEnv* jni,jclass owner,int ticket,Rate refresh,const VerifiedSource& source):
-        env(jni),activity(owner),key(ticket),hz(refresh),timeline(source.start,source.end),view(env){}
+    PlaybackSession(JNIEnv* jni,jclass owner,int ticket,jobject mode,const VerifiedSource& source):
+        env(jni),activity(owner),key(ticket),windowMode(mode),timeline(source.start,source.end),view(env){}
     ~PlaybackSession(){outputGate.detach(key);}
     void open(jobject surface,int fd,int64_t resume,const VerifiedSource& source,bool paused){
-        if(!hz.n)throw std::domain_error("refresh");
+        if(!windowMode)throw std::domain_error("refresh");
         source.verify([this]{return selected();});
         if(!selected())return;
         timeline.replace(std::max(source.start,resume));
         batch=timeline.generation();
-        view.init(surface,activity,key,hz);
+        view.init(surface,activity,key);
         view.setupWarp();
-        movie.open(view.surface,fd,timeline.position(),source,paused);
+        movie.openPaused(view.surface,fd,timeline.position(),source);
         if(paused){
             timeline.setPaused(true);
             preview=true;
@@ -247,7 +273,9 @@ public:
         lastActivity=now();
         while(selected()){
             events();
-            controls();
+            startWhenReady();
+            if(!selected())break;
+            if(fps.n)controls();
             playbackTurn([&]{
                 return commands.frames>0&&!timeline.waiting()&&(!sequence||view.available());
             },[&]{consume();},[&]{present();});
@@ -258,7 +286,7 @@ public:
             if(playbackStalled(timeline.paused(),active&&movie.buffering,now()-lastActivity))
                 throw InterruptedStream{};
             Ns delay=sequence&&!clock.stopped()?std::clamp<Ns>(sequence->next()-now(),500000,6000000):6000000;
-            if(commands.frames>0&&(!fps.n||timeline.waiting()||(sequence&&!view.available())))
+            if(!fps.n||(commands.frames>0&&(timeline.waiting()||(sequence&&!view.available()))))
                 std::this_thread::sleep_for(std::chrono::milliseconds(1));
             else commands.wait(key,delay);
         }
@@ -267,12 +295,12 @@ public:
 };
 
 extern "C" JNIEXPORT jint JNICALL API(play)(JNIEnv* env,jclass activity,jint key,jobject surface,
-        jint fd,jfloat hz,jlong start,jobject remote,jboolean paused){
+        jint fd,jobject mode,jlong start,jobject remote,jboolean paused){
     std::lock_guard lock(playbackOwner);
     if(key!=commands.ticket)return 0;
     try{
         VerifiedSource source(env,remote);
-        PlaybackSession session(env,activity,key,rate(double(hz)),source);
+        PlaybackSession session(env,activity,key,mode,source);
         session.open(surface,fd,start,source,paused);
         return 0;
     } catch(const InterruptedStream&){return remote?3:1;}

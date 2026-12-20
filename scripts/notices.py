@@ -8,7 +8,7 @@ import sys
 import tarfile
 from validation import array, read_json, record, text, toml
 
-from inputs import ROOT, LOCK, check
+from inputs import ROOT, LOCK, check, engine_source
 import decoder
 
 FILES = {
@@ -24,7 +24,6 @@ FILES = {
     "placebo": ["LICENSE"],
     "vulkan": ["LICENSE.md", "LICENSES/Apache-2.0.txt", "LICENSES/MIT.txt"],
 }
-MODULE = Path("crates/svpflow2/src")
 
 
 def copy_verified(src: Path, dest: Path, expected: str) -> None:
@@ -124,8 +123,8 @@ def write_summary(out: Path, folder: Path) -> None:
 def write_changes(out: Path, notices: Path, relink: Path) -> None:
     product = text(record(read_json((ROOT / "locales/en.json").read_bytes()))["app_name"])
     revision = LOCK["archives"]["osvp"]["url"].rsplit("/", 1)[1]
-    files = [(MODULE / name, out / "port/engine" / MODULE / name, LOCK["generated"][name])
-             for name in ("lib.rs", "reference.rs", "gles.rs")]
+    files = [(engine_source(name), out / "port/engine" / engine_source(name), LOCK["generated"][name])
+             for name in LOCK["resolved_patches"]]
     files.append((Path("render/flow_shader.h"), out / "render/flow_shader.h", LOCK["release"]["render/flow_shader.h"]))
     records = []
     for path, source, digest in files:

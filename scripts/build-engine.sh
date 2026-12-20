@@ -17,11 +17,16 @@ export CARGO_TARGET_DIR="${out}/rust-stock"
     cargo build --release --frozen --target "${triple}" -p svpflow-capi -p svpflow1 -p svpflow2
 )
 cp "${CARGO_TARGET_DIR}/${triple}"/release/lib{open_svpflow,svpflow1_vs,svpflow2_vs}.so "${out}/stock/"
-cp "${out}/stock"/lib{open_svpflow,svpflow1_vs}.so "${out}/dist/"
+cp "${out}/stock/libopen_svpflow.so" "${out}/dist/"
 export CARGO_TARGET_DIR="${out}/rust-gles"
+. "${root}/scripts/native-warnings.sh"
+compile_cpp "${target}-clang++" -O3 -mthumb -mfpu=neon -fno-exceptions -fno-rtti -fPIC \
+    -ffile-prefix-map="${root}"=. -c "${root}/opensvpflow/block_difference.cpp" -o "${out}/port/block_difference.o"
 (
     cd "${out}/port/engine"
     bash "${root}/scripts/check-rust.sh" "${out}" android
+    python3 -B -Werror "${root}/scripts/rust_checks.py" "${out}" verify
+    cargo rustc --release --frozen --target "${triple}" -p svpflow1 --lib -- -C "link-arg=${out}/port/block_difference.o"
     cargo build --release --frozen --target "${triple}" -p svpflow2
 )
-cp "${CARGO_TARGET_DIR}/${triple}/release/libsvpflow2_vs.so" "${out}/dist/"
+cp "${CARGO_TARGET_DIR}/${triple}/release"/lib{svpflow1_vs,svpflow2_vs}.so "${out}/dist/"

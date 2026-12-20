@@ -50,6 +50,7 @@ class Display {
     EGLSurface offscreen=EGL_NO_SURFACE;
     int owner=0;
     bool presented=false;
+    PFNEGLPRESENTATIONTIMEANDROIDPROC presentAt=nullptr;
     EGLContext ctx=EGL_NO_CONTEXT;
 
     ASurfaceTexture* source=nullptr;
@@ -174,12 +175,13 @@ void main(){color=texture(movie,(tr*vec4(uv,0.,1.)).xy);})");
         glBindTexture(GL_TEXTURE_EXTERNAL_OES,oes);
         glUniformMatrix4fv(glGetUniformLocation(id,"tr"),1,GL_FALSE,transform);
     }
-    template<class Draw> void present(Draw draw){
+    template<class Draw> void present(Ns deadline,Draw draw){
         bool shown=outputGate.draw(owner,[&](OutputWindow& output){
             auto s=output.surface;
             check(eglMakeCurrent(d,s,s,ctx),"attach");
             try{
                 draw();
+                if(deadline>0&&presentAt)check(presentAt(d,s,deadline),"presentation_time");
                 check(eglSwapBuffers(d,s),"swap");
                 presented=true;
             }catch(...){
@@ -201,14 +203,15 @@ void main(){color=texture(movie,(tr*vec4(uv,0.,1.)).xy);})");
 public:
     bool hasPresented()const{return presented;}
     Size screen{};
-    Ns interval=0;
     jobject surface=nullptr;
     explicit Display(JNIEnv* e):env(e){}
-    void init(jobject output,jclass activity,int key,Rate hz){
-        interval=stamp(1,hz);
+    void init(jobject output,jclass activity,int key){
         owner=key;
         d=eglGetDisplay(EGL_DEFAULT_DISPLAY);
         check(eglInitialize(d,nullptr,nullptr),"display");
+        const char* extensions=eglQueryString(d,EGL_EXTENSIONS);
+        if(extensions&&(" "+std::string(extensions)+" ").find(" EGL_ANDROID_presentation_time ")!=std::string::npos)
+            presentAt=reinterpret_cast<PFNEGLPRESENTATIONTIMEANDROIDPROC>(eglGetProcAddress("eglPresentationTimeANDROID"));
         EGLint attrs[]={EGL_SURFACE_TYPE,EGL_WINDOW_BIT|EGL_PBUFFER_BIT,EGL_RENDERABLE_TYPE,EGL_OPENGL_ES3_BIT_KHR,EGL_RED_SIZE,8,EGL_GREEN_SIZE,8,EGL_BLUE_SIZE,8,EGL_NONE};
         EGLConfig config;EGLint count;
         check(eglChooseConfig(d,attrs,&config,1,&count)&&count,"display");
@@ -270,7 +273,7 @@ public:
     }
 
     void direct(Size size){
-        present([&]{
+        present(0,[&]{
             viewport(size);
             external(basic);
             glDrawArrays(GL_TRIANGLES,0,3);
@@ -389,7 +392,7 @@ void main(){
         warpProgram=program(shaderText.c_str());
     }
 
-    void render(const std::array<Image,2>& images,const Warp& w){
+    void render(const std::array<Image,2>& images,const Warp& w,Ns deadline){
         glUseProgram(warpProgram);
         glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,images[0]->texture);
         glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,images[1]->texture);
@@ -407,14 +410,14 @@ void main(){
         glUniform2f(location("blockSize"),float(w.block.w),float(w.block.h));
         glUniform2f(location("origin"),float(w.origin.w),float(w.origin.h));
         glUniform1f(location("time"),float(w.phase)/256);
-        present([&]{
+        present(deadline,[&]{
             viewport(canvas);
             glDrawArrays(GL_TRIANGLES,0,3);
             check(glGetError()==GL_NO_ERROR,"display");
         });
     }
-    void video(const Image& image){
-        present([&]{
+    void video(const Image& image,Ns deadline=0){
+        present(deadline,[&]{
             viewport(canvas);glUseProgram(showColor);
             glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,image->texture);
             glDrawArrays(GL_TRIANGLES,0,3);

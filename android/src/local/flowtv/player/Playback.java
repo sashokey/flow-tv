@@ -32,6 +32,7 @@ final class Playback implements SurfaceHolder.Callback {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private @Nullable MovieFile selected;
     private @Nullable Surface surface;
+    private @Nullable WindowMode activeMode;
     private long resume;
     private long requested = -1;
     private boolean paused;
@@ -74,19 +75,15 @@ final class Playback implements SurfaceHolder.Callback {
         Player.select(id);
         updateLoader(Buffering.State.STARTING);
         player.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        android.view.Display display = player.getDisplay();
-        if (display == null) {
-            finish(id, 1);
-            return;
-        }
-        float refresh = display.getRefreshRate();
         long from = resume;
         boolean frozen = paused;
-        media.execute(() -> decode(source,id,output,refresh,from,frozen));
+        WindowMode mode = new WindowMode(player,life,id);
+        activeMode = mode;
+        media.execute(() -> decode(source,id,output,mode,from,frozen));
         ui.post(callbacks().tick());
     }
 
-    private void decode(MovieFile source,int id,Surface output,float hz,long from,boolean frozen) {
+    private void decode(MovieFile source,int id,Surface output,WindowMode mode,long from,boolean frozen) {
         if (!life.current(id)) return;
         try {
             source.open(player,timer,() -> ui.post(() -> {
@@ -97,7 +94,7 @@ final class Playback implements SurfaceHolder.Callback {
             ui.post(() -> {
                 if (life.current(id)) lower = remote == null ? 0 : remote.start;
             });
-            int result = FrameSignals.run(() -> Player.play(id,output,source.descriptor(),hz,from,remote,frozen));
+            int result = FrameSignals.run(() -> Player.play(id,output,source.descriptor(),mode,from,remote,frozen));
             ui.post(() -> finish(id,result));
         } catch (IOException | GeneralSecurityException | RuntimeException error) {
             ui.post(() -> finish(id,1));
@@ -144,6 +141,10 @@ final class Playback implements SurfaceHolder.Callback {
     }
 
     private void cancel() {
+        if (activeMode != null) {
+            activeMode.close();
+            activeMode = null;
+        }
         if (key != 0) {
             if (Player.started(key)) resume = Math.max(lower,Player.position());
             Player.detach(key);

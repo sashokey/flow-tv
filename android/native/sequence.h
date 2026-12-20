@@ -152,10 +152,10 @@ public:
                 pairs.pop_front();
                 return false;
             }
-            view.render(pair.source,pair.warp);
+            view.render(pair.source,pair.warp,pair.due+pair.halfSpan);
             visiblePosition=std::midpoint(pair.source[0]->pts,pair.source[1]->pts);
         }else{
-            view.video(pair.source[0]);
+            view.video(pair.source[0],pair.due);
             visiblePosition=pair.source[0]->pts;
         }
         midpoint=!midpoint && bool(pair.source[1]);
