@@ -14,6 +14,10 @@ final class Refresh {
 
     private Refresh() {}
 
+    static long waitMillis(long now,long deadline) {
+        return deadline == 0 ? 5000 : Math.max(0,Math.min(5000,deadline-now));
+    }
+
     enum State { WAITING, ACTIVE, EXPIRED }
 
     static final class Switch {

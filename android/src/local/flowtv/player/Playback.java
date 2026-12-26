@@ -76,7 +76,7 @@ final class Playback implements SurfaceHolder.Callback {
         player.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         long from = resume;
         boolean frozen = paused;
-        WindowMode mode = new WindowMode(player,life,id);
+        WindowMode mode = new WindowMode(player,life,id,source::firstFrameDeadline);
         activeMode = mode;
         media.play(request -> decode(source,id,output,mode,from,frozen,request));
         ui.post(callbacks().tick());
@@ -93,7 +93,8 @@ final class Playback implements SurfaceHolder.Callback {
                 if (life.current(id)) lower = remote == null ? 0 : remote.start;
             });
             Runnable firstFrame = () -> source.started(timer,() -> lost(source));
-            int result = FrameSignals.run(() -> Player.play(id,output,source.descriptor(),mode,from,remote,frozen,firstFrame));
+            int result = FrameSignals.run(() -> Player.play(id,output,source.descriptor(),mode,from,remote,
+                    frozen,source.firstFrameDeadline(),firstFrame));
             ui.post(() -> finish(id,result));
         } catch (Exchange.InvalidStartupReply rejected) {
             ui.post(() -> finish(id,INVALID_STARTUP_REPLY));

@@ -49,7 +49,12 @@ class Display {
     EGLDisplay d=EGL_NO_DISPLAY;
     EGLSurface offscreen=EGL_NO_SURFACE;
     int owner=0;
-    bool presented=false;
+    FirstFrame first;
+    static int64_t elapsedMillis(){
+        timespec elapsed{};
+        if(clock_gettime(CLOCK_BOOTTIME,&elapsed)!=0)return INT64_MAX;
+        return int64_t(elapsed.tv_sec)*1000+elapsed.tv_nsec/1000000;
+    }
     PFNEGLPRESENTATIONTIMEANDROIDPROC presentAt=nullptr;
     EGLContext ctx=EGL_NO_CONTEXT;
 
@@ -182,8 +187,7 @@ void main(){color=texture(movie,(tr*vec4(uv,0.,1.)).xy);})");
             try{
                 draw();
                 if(deadline>0&&presentAt)check(presentAt(d,s,deadline),"presentation_time");
-                check(eglSwapBuffers(d,s),"swap");
-                presented=true;
+                first.submit(elapsedMillis,[&]{check(eglSwapBuffers(d,s),"swap");});
             }catch(...){
                 eglMakeCurrent(d,offscreen,offscreen,ctx);
                 throw;
@@ -201,10 +205,12 @@ void main(){color=texture(movie,(tr*vec4(uv,0.,1.)).xy);})");
         glViewport((screen.w-w)/2,(screen.h-h)/2,w,h);
     }
 public:
-    bool hasPresented()const{return presented;}
+    bool hasPresented()const{return first.shown();}
+    bool canStart()const{return first.allowed(elapsedMillis);}
+    void checkStartup()const{first.check(elapsedMillis);}
     Size screen{};
     jobject surface=nullptr;
-    explicit Display(JNIEnv* e):env(e){}
+    Display(JNIEnv* e,int64_t firstFrameDeadline):first(firstFrameDeadline),env(e){}
     void init(jobject output,jclass activity,int key){
         owner=key;
         d=eglGetDisplay(EGL_DEFAULT_DISPLAY);

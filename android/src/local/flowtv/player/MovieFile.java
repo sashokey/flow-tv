@@ -92,6 +92,7 @@ final class MovieFile implements Closeable {
     }
 
     int descriptor() { return fd == null ? -1 : fd.getFd(); }
+    long firstFrameDeadline() { return launch == null ? 0 : receipt.firstFrameDeadline(); }
     @Nullable SourceSpec network() { return remote; }
 
     @Nullable Closeable notification(RemoteRequest reply) {

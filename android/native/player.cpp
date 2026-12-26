@@ -102,6 +102,13 @@ class PlaybackSession {
     int64_t retainedPts=0;
 
     bool selected() const{return commands.ticket==key;}
+    void pauseMovie(bool paused){
+        if(!paused){
+            if(!selected())return;
+            view.checkStartup();
+        }
+        movie.pause(paused);
+    }
     void startGraph(){
         worker=std::make_unique<Engine>(fps);
         sequence=std::make_unique<Sequence<Engine>>(fps,*worker);
@@ -122,6 +129,7 @@ class PlaybackSession {
         if(!fps.n||size.w<64||size.h<64)throw std::domain_error("format");
         const Rate refresh=matchDisplayRate();
         if(!selected())return;
+        view.checkStartup();
         refreshInterval=stamp(1,refresh);
         doubled=target(fps,refresh).n!=0;
         if(doubled){
@@ -134,7 +142,7 @@ class PlaybackSession {
             Startup::prepare(timeline,commands.pause.exchange(-1));
         }
         preview=timeline.paused();
-        if(!preview&&commands.seek<0)movie.pause(false);
+        if(!preview&&commands.seek<0)pauseMovie(false);
         lastActivity=now();
     }
     void startWhenReady(){
@@ -155,7 +163,7 @@ class PlaybackSession {
         if(!active)return;
         auto requested=timeline.seekTo(target);
         batch=timeline.generation();
-        movie.pause(true);
+        pauseMovie(true);
         resetGraph();
         clock=OutputClock{};
         received=false;
@@ -169,13 +177,13 @@ class PlaybackSession {
         }
         preview=timeline.paused();
         movie.seek(requested);
-        if(!timeline.paused())movie.pause(false);
+        if(!timeline.paused())pauseMovie(false);
         lastActivity=now();
     }
     void setPaused(bool value){
         if(value==timeline.paused())return;
         timeline.setPaused(value);
-        if(active&&(value||!timeline.hasRequest()))movie.pause(value);
+        if(active&&(value||!timeline.hasRequest()))pauseMovie(value);
         if(!value)preview=false;
     }
     void controls(){
@@ -270,17 +278,19 @@ class PlaybackSession {
         commands.buffering=!received||movie.buffering||timeline.waiting();
     }
 public:
-    PlaybackSession(JNIEnv* jni,jclass owner,int ticket,jobject mode,const VerifiedSource& source):
-        env(jni),activity(owner),key(ticket),windowMode(mode),timeline(source.start,source.end),view(env){}
+    PlaybackSession(JNIEnv* jni,jclass owner,int ticket,jobject mode,const VerifiedSource& source,
+            int64_t firstFrameDeadline):env(jni),activity(owner),key(ticket),windowMode(mode),
+        timeline(source.start,source.end),view(env,firstFrameDeadline){}
     ~PlaybackSession(){outputGate.detach(key);}
     void open(jobject surface,int fd,int64_t resume,const VerifiedSource& source,bool paused,jobject firstFrame){
         if(!windowMode)throw std::domain_error("refresh");
-        source.verify([this]{return selected();});
+        source.verify([this]{return selected()&&view.canStart();});
         if(!selected())return;
         timeline.replace(std::max(source.start,resume));
         batch=timeline.generation();
         view.init(surface,activity,key);
         view.setupWarp();
+        view.checkStartup();
         movie.openPaused(view.surface,fd,timeline.position(),source);
         if(paused){
             timeline.setPaused(true);
@@ -288,6 +298,7 @@ public:
         }
         lastActivity=now();
         while(selected()){
+            view.checkStartup();
             events();
             startWhenReady();
             if(!selected())break;
@@ -312,12 +323,12 @@ public:
 };
 
 extern "C" JNIEXPORT jint JNICALL API(play)(JNIEnv* env,jclass activity,jint key,jobject surface,
-        jint fd,jobject mode,jlong start,jobject remote,jboolean paused,jobject firstFrame){
+        jint fd,jobject mode,jlong start,jobject remote,jboolean paused,jlong firstFrameDeadline,jobject firstFrame){
     std::lock_guard lock(playbackOwner);
     if(key!=commands.ticket)return 0;
     try{
         VerifiedSource source(env,remote);
-        PlaybackSession session(env,activity,key,mode,source);
+        PlaybackSession session(env,activity,key,mode,source,firstFrameDeadline);
         session.open(surface,fd,start,source,paused,firstFrame);
         return 0;
     } catch(jthrowable cause){env->Throw(cause);return 1;}

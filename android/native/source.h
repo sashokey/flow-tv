@@ -46,9 +46,10 @@ class VerifiedSource {
             repeating=retrying;
             if(interrupt(this))throw std::runtime_error("verification interrupted");
         }
-        void retry(int attempt){
-            if(attempt>=4)throw std::runtime_error("range unavailable");
-            auto next=Clock::now()+std::chrono::milliseconds(250<<attempt);
+        void retry(size_t attempt){
+            constexpr std::array delays{250,500,1000,2000,2000};
+            if(attempt>=delays.size())throw std::runtime_error("range unavailable");
+            auto next=Clock::now()+std::chrono::milliseconds(delays.at(attempt));
             while(Clock::now()<next){
                 check(true);
                 std::this_thread::sleep_until(std::min(next,Clock::now()+std::chrono::milliseconds(20)));
@@ -149,7 +150,7 @@ public:
             if(error!=std::errc{}||last!=endOffset||from<next||from>length-sampleSize)
                 throw std::runtime_error("offset");
             const auto expected=chunk.substr(middle+1);
-            for(int attempt=0;;++attempt){
+            for(size_t attempt=0;;++attempt){
                 verification.check(attempt>0);
                 if(sample(from,expected,verification.callback))break;
                 verification.retry(attempt);

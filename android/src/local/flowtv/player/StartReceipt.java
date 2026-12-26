@@ -73,6 +73,10 @@ final class StartReceipt implements AutoCloseable {
         return deadline - now();
     }
 
+    synchronized long firstFrameDeadline() {
+        return pending == null && !finished ? deadline : 0;
+    }
+
     private synchronized boolean needsProbe() {
         return !finished && submitted && !available;
     }

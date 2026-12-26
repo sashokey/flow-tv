@@ -12,7 +12,37 @@ struct Window {
     ~Window(){++releaseCount;}
 };
 
+static void firstFrame(){
+    int64_t time=1200;
+    int swaps=0;
+    auto read=[&]{return time;};
+    auto show=[&]{++swaps;};
+    FirstFrame late(1300);
+    assert(late.allowed(read));
+    time=1300;
+    try{
+        late.submit(read,show);
+        assert(false);
+    }catch(const std::runtime_error&){
+        assert(!late.shown()&&swaps==0);
+    }
+    FirstFrame active(1301);
+    try{
+        active.submit(read,[]{throw std::runtime_error("swap");});
+        assert(false);
+    }catch(const std::runtime_error&){
+        assert(!active.shown());
+    }
+    active.submit(read,show);
+    time=67000;
+    active.submit(read,show);
+    FirstFrame restored(0);
+    restored.submit(read,show);
+    assert(swaps==3&&active.shown()&&restored.shown());
+}
+
 int main(){
+    firstFrame();
     std::atomic<int> releases=0;
     SurfaceGate<Window> gate;
     gate.select(1);

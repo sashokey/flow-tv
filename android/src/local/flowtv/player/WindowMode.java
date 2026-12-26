@@ -11,22 +11,24 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.LongSupplier;
 
 final class WindowMode {
     private static final long CHECK_MS = 40;
-    private static final long TIMEOUT_SECONDS = 5;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final Player player;
     private final Lifetime lifetime;
     private final int ticket;
+    private final LongSupplier deadline;
     private final CompletableFuture<Float> confirmed = new CompletableFuture<>();
     private int previous;
     private int requested;
 
-    WindowMode(Player player, Lifetime lifetime, int ticket) {
+    WindowMode(Player player, Lifetime lifetime, int ticket,LongSupplier deadline) {
         this.player = player;
         this.lifetime = lifetime;
         this.ticket = ticket;
+        this.deadline = deadline;
     }
 
     private static Refresh.Mode mode(Display.Mode mode) {
@@ -37,7 +39,7 @@ final class WindowMode {
     float matchDisplayRate(double fps) {
         if (!ui.post(() -> request(fps))) return 0;
         try {
-            return confirmed.get(TIMEOUT_SECONDS,TimeUnit.SECONDS);
+            return confirmed.get(timeLeft(),TimeUnit.MILLISECONDS);
         } catch (InterruptedException stopped) {
             Thread.currentThread().interrupt();
             return 0;
@@ -48,8 +50,12 @@ final class WindowMode {
         }
     }
 
+    private long timeLeft() {
+        return Refresh.waitMillis(SystemClock.elapsedRealtime(),deadline.getAsLong());
+    }
+
     private boolean active() {
-        return !confirmed.isDone() && lifetime.current(ticket);
+        return !confirmed.isDone() && lifetime.current(ticket) && timeLeft() > 0;
     }
 
     private void request(double fps) {

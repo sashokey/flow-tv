@@ -1,7 +1,28 @@
 #pragma once
+#include <cstdint>
 #include <mutex>
 #include <optional>
+#include <stdexcept>
 #include <utility>
+
+class FirstFrame {
+    const int64_t deadline;
+    bool presented=false;
+public:
+    explicit FirstFrame(int64_t limit):deadline(limit){}
+    bool shown()const{return presented;}
+    template<class Clock> bool allowed(Clock now)const{
+        return presented||!deadline||now()<deadline;
+    }
+    template<class Clock> void check(Clock now)const{
+        if(!allowed(now))throw std::runtime_error("first frame deadline");
+    }
+    template<class Clock,class Swap> void submit(Clock now,Swap swap){
+        check(now);
+        swap();
+        presented=true;
+    }
+};
 
 template<class Window> class SurfaceGate {
     std::mutex guard;

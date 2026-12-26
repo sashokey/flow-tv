@@ -17,6 +17,9 @@ public final class RefreshTest {
     }
 
     public static void main(String[] args) {
+        if (Refresh.waitMillis(1000,0) != 5000 || Refresh.waitMillis(1000,7500) != 5000
+                || Refresh.waitMillis(1000,1250) != 250 || Refresh.waitMillis(1250,1250) != 0
+                || Refresh.waitMillis(1251,1250) != 0) throw new AssertionError("display wait");
         for (double fps : new double[]{24000.0/1001,23.976,24,25}) expect(PAL,fps,FILM,MODES);
         expect(FILM,30000.0/1001,VIDEO,MODES);
         expect(FILM,29.97,PAL,MODES);

@@ -41,6 +41,7 @@ public final class StartReceiptTest {
         clock.set(20120);
         receipt.admit(sent,45000);
         require(receipt.remaining() == 44880);
+        require(receipt.firstFrameDeadline() == 65000);
         clock.set(46000);
         require(receipt.remaining() == 19000);
         try {
@@ -54,6 +55,9 @@ public final class StartReceiptTest {
         clock.addAndGet(300);
         replay.admit(sent,6800);
         require(replay.remaining() == 6500);
+        require(replay.firstFrameDeadline() == sent+6800);
+        clock.addAndGet(7000);
+        require(replay.firstFrameDeadline() == sent+6800 && replay.remaining() < 0);
         StartReceipt expired = new StartReceipt(clock::get);
         sent = expired.now();
         clock.addAndGet(550);
@@ -455,7 +459,10 @@ public final class StartReceiptTest {
         life.surface(true);
         life.replace();
         int old = life.start();
-        StartReceipt receipt = new StartReceipt(() -> 0L);
+        AtomicLong clock = new AtomicLong();
+        StartReceipt receipt = new StartReceipt(clock::get);
+        receipt.admit(0,8000);
+        require(receipt.firstFrameDeadline() == 8000);
         AtomicInteger sent = new AtomicInteger();
         CountDownLatch retry = new CountDownLatch(1);
         CountDownLatch acknowledged = new CountDownLatch(1);
@@ -467,6 +474,7 @@ public final class StartReceiptTest {
             acknowledged.countDown();
         },() -> life.complete(old));
         await(retry);
+        require(receipt.firstFrameDeadline() == 0);
         life.surface(false);
         life.surface(true);
         int next = life.start();
@@ -474,6 +482,8 @@ public final class StartReceiptTest {
         await(acknowledged);
         timer.submit(() -> {}).get(5,TimeUnit.SECONDS);
         require(next != old && life.current(next) && !life.complete(old) && sent.get() == 2);
+        clock.set(12000);
+        require(receipt.remaining() < 0 && receipt.firstFrameDeadline() == 0);
         receipt.close();
     }
 

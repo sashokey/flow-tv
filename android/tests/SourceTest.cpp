@@ -13,7 +13,7 @@ namespace {
 constexpr int block=65536;
 const std::string tag(64,'a');
 const std::string uri="https://127.0.0.1:8443/movie";
-enum class Fault { None, Open, Body, ShortEof, EmptyEof, Empty, Length, Digest, Cancel, Option, Unused };
+enum class Fault { None, Open, Body, ShortEof, EmptyEof, Empty, Length, Digest, Cancel, Option, Unused, Burst, Pause };
 struct Requests {
     Fault fault=Fault::None;
     int error=0;
@@ -22,6 +22,8 @@ struct Requests {
     int opened=0;
     int closed=0;
     int hashed=0;
+    int waiting=0;
+    std::string failure;
     std::vector<int64_t> offsets;
     bool disrupted()const{
         return offsets.size()==3 || (persistent && offsets.size()>3);
@@ -55,9 +57,13 @@ extern "C" int avio_open2(AVIOContext** io,const char* url,int flags,
     assert(values.at("headers")=="If-Match: \""+tag+"\"\r\n");
     assert(values.at("ca_file")=="sender.pem" && values.at("tls_verify")=="1");
     assert(values.at("max_redirects")=="0" && values.at("seekable")=="1");
+    assert(values.at("timeout")=="6000000");
     assert(std::stoll(values.at("end_offset"))==offset+block);
     if(calls.fault!=Fault::Unused)av_dict_free(options);
+    if(calls.fault==Fault::Burst && calls.offsets.size()>=3 && calls.offsets.size()<=7)
+        return AVERROR_HTTP_SERVER_ERROR;
     if(calls.disrupted()){
+        if(calls.fault==Fault::Pause)return AVERROR(ECONNRESET);
         if(calls.fault==Fault::Open)return calls.error;
         if(calls.fault==Fault::Cancel){
             calls.selected=false;
@@ -118,8 +124,13 @@ static bool verify(Fault fault,int error=0,bool persistent=false) {
     source.length=6*block;
     for(int i=0;i<6;++i)source.proof+=(i ? "," : "")+std::to_string(i*block)+"_"+std::string(64,'0');
     try{
-        source.verify([]{return calls.selected;});
-    }catch(const std::runtime_error&){
+        source.verify([]{
+            if(calls.fault==Fault::Pause && calls.offsets.size()==3 && ++calls.waiting==2)
+                calls.selected=false;
+            return calls.selected;
+        });
+    }catch(const std::runtime_error& failure){
+        calls.failure=failure.what();
         assert(calls.opened==calls.closed);
         return false;
     }
@@ -145,5 +156,14 @@ int main() {
     if(verify(Fault::Body,AVERROR_INVALIDDATA)||calls.offsets.size()!=3)return 8;
     if(verify(Fault::Option)||!calls.offsets.empty())return 9;
     if(verify(Fault::Unused)||calls.offsets.size()!=1)return 10;
-    if(verify(Fault::Open,AVERROR(ECONNRESET),true)||calls.offsets.size()<=3||calls.offsets.size()>8)return 11;
+    if(verify(Fault::Pause)||calls.waiting!=2||calls.offsets.size()!=3||
+       calls.failure!="verification interrupted")return 13;
+    const std::vector<int64_t> exhausted{0,block,2*block,2*block,2*block,2*block,2*block,2*block};
+    auto continued=exhausted;
+    continued.insert(continued.end(),{3*block,4*block,5*block});
+    const auto start=std::chrono::steady_clock::now();
+    if(!verify(Fault::Burst)||calls.offsets!=continued)return 14;
+    if(std::chrono::steady_clock::now()-start<std::chrono::seconds(5))return 15;
+    if(verify(Fault::Open,AVERROR(ECONNRESET),true)||calls.offsets!=exhausted||
+       calls.failure!="range unavailable")return 11;
 }
