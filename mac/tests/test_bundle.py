@@ -21,8 +21,8 @@ class Bundle(unittest.TestCase):
         self.assertTrue((APP / "MacOS/FlowTV").is_file())
         info = plist((APP / "Info.plist").read_bytes())
         self.assertEqual(info["CFBundleIdentifier"], "local.flowtv.sender")
-        self.assertEqual(info["CFBundleShortVersionString"], "1.13.1")
-        self.assertEqual(info["CFBundleVersion"], "1.13.1")
+        self.assertEqual(info["CFBundleShortVersionString"], "1.13.2")
+        self.assertEqual(info["CFBundleVersion"], "1.13.2")
         services = ["_androidtvremote2._tcp"]
         self.assertEqual(info["NSBonjourServices"], services)
         folders = list((APP/"Resources").glob("*.lproj"))

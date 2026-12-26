@@ -115,6 +115,48 @@ func TestStartupStages(t *testing.T) {
 		}
 	}
 }
+
+type endedPlayback struct {
+	opened, done chan struct{}
+	closes       int
+}
+
+func (s *endedPlayback) Opened() <-chan struct{}              { return s.opened }
+func (s *endedPlayback) Done() <-chan struct{}                { return s.done }
+func (s *endedPlayback) Startup() (bool, int64)               { return true, 0 }
+func (s *endedPlayback) OpeningStatus() (bool, time.Duration) { return false, 0 }
+func (s *endedPlayback) Close() error                         { s.closes++; return nil }
+
+func TestCompletedPlaybackIsNotRetried(t *testing.T) {
+	for _, step := range []struct {
+		opened, canceled bool
+		want             error
+		closes           int
+	}{
+		{true, false, nil, 0},
+		{false, false, errLaunch, 1},
+		{true, true, context.Canceled, 1},
+		{false, true, context.Canceled, 1},
+	} {
+		ctx, cancel := context.WithCancel(context.Background())
+		if step.canceled {
+			cancel()
+		}
+		s := &endedPlayback{opened: make(chan struct{}), done: make(chan struct{})}
+		if step.opened {
+			close(s.opened)
+		}
+		close(s.done)
+		for i := 0; i < 64; i++ {
+			got := awaitPlayback(ctx, s)
+			if !errors.Is(got, step.want) || s.closes != (i+1)*step.closes {
+				cancel()
+				t.Fatal("terminal event changed playback outcome", step, got, s.closes)
+			}
+		}
+		cancel()
+	}
+}
 func TestSecondLaunchRevokesFirst(t *testing.T) {
 	var calls []context.Context
 	m := &movies{launch: func(ctx context.Context, f *os.File, _ os.FileInfo) error {

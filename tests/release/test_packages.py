@@ -22,8 +22,8 @@ def execute(*command: str | Path) -> bytes:
     return result.stdout
 
 
-def check_version(info: dict[str, object]) -> None:
-    if (info["CFBundleVersion"],info["CFBundleShortVersionString"]) != ("1.13.1","1.13.1"):
+def check_version(info: dict[str, object], expected: str) -> None:
+    if (info["CFBundleVersion"],info["CFBundleShortVersionString"]) != (expected,expected):
         raise ValueError("version")
 
 
@@ -34,9 +34,9 @@ def check_identity(actual: str, expected: str) -> None:
 
 class Packages(unittest.TestCase):
     def test_signed_app(self) -> None:
-        for bundle in (APP, ACTION):
+        for bundle, version in ((APP,"1.13.2"), (ACTION,"1.13.1")):
             self.assertTrue(bundle.is_dir())
-            check_version(plist((bundle/"Contents/Info.plist").read_bytes()))
+            check_version(plist((bundle/"Contents/Info.plist").read_bytes()),version)
             execute("codesign","--verify","--deep","--strict",bundle)
             with tempfile.TemporaryDirectory() as temp:
                 prefix = str(Path(temp)/"cert")
@@ -76,7 +76,9 @@ class Packages(unittest.TestCase):
         with self.assertRaises(ValueError):
             check_identity("0"*64,"1"*64)
         with self.assertRaises(ValueError):
-            check_version(dict(CFBundleVersion="1.1.1",CFBundleShortVersionString="1.8.1"))
+            check_version(dict(CFBundleVersion="1.1.1",CFBundleShortVersionString="1.8.1"),"1.13.2")
+        with self.assertRaises(ValueError):
+            check_version(dict(CFBundleVersion="1.13.2",CFBundleShortVersionString="1.13.2"),"1.13.1")
 
 
 if __name__ == "__main__":

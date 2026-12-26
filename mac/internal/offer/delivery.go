@@ -21,18 +21,17 @@ import (
 )
 
 type Session struct {
-	host      *endpoint
-	source    *original
-	link      *url.URL
-	resource  string
-	once      sync.Once
-	closeErr  error
-	lease     atomic.Int64
-	closed    chan struct{}
-	opened    chan struct{}
-	observed  sync.Once
-	requested atomic.Bool
-	sent      atomic.Int64
+	host     *endpoint
+	source   *original
+	link     *url.URL
+	resource string
+	once     sync.Once
+	closeErr error
+	lease    atomic.Int64
+	closed   chan struct{}
+	start    *playbackStart
+	metadata sync.Mutex
+	sent     atomic.Int64
 }
 
 func Start(ctx context.Context, file *os.File, control *remote.Control, key crypto.Signer, initial os.FileInfo) (*Session, error) {
@@ -50,7 +49,6 @@ func Start(ctx context.Context, file *os.File, control *remote.Control, key cryp
 		return nil, e
 	}
 	offer := host.Launch
-	offer.Expires = time.Now().Add(45 * time.Second)
 	session.link, e = SignLaunch(offer, key)
 	if e != nil {
 		return nil, errors.Join(e, session.Close())
@@ -73,7 +71,8 @@ func serveSelected(ctx context.Context, ep *endpoint, file *os.File, window Wind
 		}
 		return nil, errors.Join(e, ep.listener.Close(), file.Close())
 	}
-	s := &Session{host: ep, source: original, opened: make(chan struct{}), closed: make(chan struct{}), resource: ep.path() + hex.EncodeToString(original.token[:])}
+	ep.Expires = time.Now().Add(startupBudget)
+	s := &Session{host: ep, source: original, start: newPlaybackStart(ep.Expires), closed: make(chan struct{}), resource: ep.path() + hex.EncodeToString(original.token[:])}
 	s.renew()
 	done := ep.serve(ctx, s.handle)
 	go s.manage(ctx, done)
@@ -81,7 +80,7 @@ func serveSelected(ctx context.Context, ep *endpoint, file *os.File, window Wind
 }
 
 func (s *Session) Publish(send SendLink) error {
-	if !s.source.unchanged() {
+	if !s.source.unchanged() || s.start.metadataBudget() == 0 {
 		return errSource
 	}
 	select {
@@ -95,16 +94,18 @@ func (s *Session) Link() *url.URL {
 	copy := *s.link
 	return &copy
 }
-func (s *Session) base() string            { return "https://" + s.host.listener.Addr().String() + s.host.path() }
-func (s *Session) Opened() <-chan struct{} { return s.opened }
-func (s *Session) Done() <-chan struct{}   { return s.closed }
-func (s *Session) Startup() (bool, int64)  { return s.requested.Load(), s.sent.Load() }
+func (s *Session) base() string                         { return "https://" + s.host.listener.Addr().String() + s.host.path() }
+func (s *Session) Opened() <-chan struct{}              { return s.start.opened }
+func (s *Session) Done() <-chan struct{}                { return s.closed }
+func (s *Session) Startup() (bool, int64)               { return s.start.connected(), s.sent.Load() }
+func (s *Session) OpeningStatus() (bool, time.Duration) { return s.start.status() }
 func (s *Session) Close() error {
 	s.shutdown(nil)
 	return s.closeErr
 }
 func (s *Session) shutdown(cause error) {
 	s.once.Do(func() {
+		s.start.stop()
 		s.closeErr = errors.Join(cause, s.host.close(), s.source.file.Close())
 		close(s.closed)
 	})
@@ -157,38 +158,58 @@ func (s *Session) handle(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
+		if !s.metadata.TryLock() {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		defer s.metadata.Unlock()
+		budget := s.start.metadataBudget()
+		if budget == 0 {
+			w.WriteHeader(http.StatusGone)
+			return
+		}
 		meta := append([]byte{1}, s.host.Session[:]...)
 		meta = append(meta, s.source.metadata...)
+		w.Header().Set("Flow-Startup-Ms", strconv.FormatInt(budget, 10))
 		w.Header().Set("Content-Type", "application/octet-stream")
 		w.Header().Set("Content-Length", strconv.Itoa(len(meta)))
 		if n, err := w.Write(meta); err != nil || n != len(meta) {
 			return
 		}
-		s.requested.Store(true)
-	case s.resource + "/started":
-		if r.Method != "POST" || r.ContentLength != 0 {
-			w.WriteHeader(http.StatusBadRequest)
-			return
-		}
-		s.renew()
-		w.WriteHeader(http.StatusNoContent)
-		s.observed.Do(func() { close(s.opened) })
+		s.start.metadataSent()
 	case s.resource:
 		s.rangeRead(w, r)
-	case s.resource + "/heartbeat", s.resource + "/stop":
+	case s.resource + "/started", s.resource + "/heartbeat", s.resource + "/stop":
 		if r.Method != "POST" || r.ContentLength != 0 {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		s.renew()
-		w.WriteHeader(http.StatusNoContent)
-		if strings.HasSuffix(r.URL.Path, "/stop") {
+		if r.URL.Path == s.resource+"/stop" {
+			s.start.stop()
+			w.WriteHeader(http.StatusNoContent)
 			if err := http.NewResponseController(w).Flush(); err != nil {
 				s.shutdown(err)
 				return
 			}
 			go s.shutdown(nil)
+			return
 		}
+		if r.URL.Path == s.resource+"/started" && !s.start.acknowledge() {
+			w.WriteHeader(http.StatusGone)
+			return
+		}
+		opened, left := s.start.status()
+		if !opened && left <= 0 {
+			w.WriteHeader(http.StatusGone)
+			return
+		}
+		s.renew()
+		if opened {
+			w.Header().Set("Flow-Playback", "started")
+		} else {
+			w.Header().Set("Flow-Playback", "pending")
+		}
+		w.WriteHeader(http.StatusNoContent)
 	default:
 		w.WriteHeader(http.StatusNotFound)
 	}
@@ -228,7 +249,7 @@ func (s *Session) rangeRead(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("ETag", o.etag())
 	w.Header().Set("Content-Type", o.mime)
 	select {
-	case <-s.opened:
+	case <-s.Opened():
 	default:
 		w = &startupWriter{ResponseWriter: w, sent: &s.sent}
 	}

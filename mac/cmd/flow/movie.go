@@ -182,28 +182,37 @@ func (m *movies) send(ctx context.Context, c *remote.Controller, file *os.File, 
 	return awaitPlayback(ctx, session)
 }
 
-func awaitPlayback(ctx context.Context, session *offer.Session) error {
-	deadline := time.NewTimer(45 * time.Second)
+type playbackSession interface {
+	OpeningStatus() (bool, time.Duration)
+	Startup() (bool, int64)
+	Opened() <-chan struct{}
+	Done() <-chan struct{}
+	Close() error
+}
+
+func awaitPlayback(ctx context.Context, session playbackSession) error {
+	_, remaining := session.OpeningStatus()
+	deadline := time.NewTimer(remaining)
 	defer deadline.Stop()
 	poll := time.NewTicker(150 * time.Millisecond)
 	defer poll.Stop()
 	var requested bool
 	var sent int64
+waiting:
 	for {
 		select {
 		case <-ctx.Done():
-			return errors.Join(ctx.Err(), session.Close())
+			break waiting
 		case <-session.Opened():
-			release := platform.KeepAwake()
-			go func() { <-session.Done(); release() }()
-			return nil
+			break waiting
 		case <-session.Done():
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
-			return errLaunch
+			break waiting
 		case <-deadline.C:
-			return errors.Join(errLaunch, session.Close())
+			opened, left := session.OpeningStatus()
+			if opened || left <= 0 {
+				break waiting
+			}
+			deadline.Reset(left)
 		case <-poll.C:
 			seen, n := session.Startup()
 			if seen != requested || n != sent {
@@ -212,6 +221,22 @@ func awaitPlayback(ctx context.Context, session *offer.Session) error {
 			}
 		}
 	}
+	if err := ctx.Err(); err != nil {
+		return errors.Join(err, session.Close())
+	}
+	select {
+	case <-session.Opened():
+	default:
+		return errors.Join(errLaunch, session.Close())
+	}
+	select {
+	case <-session.Done():
+		return nil
+	default:
+	}
+	release := platform.KeepAwake()
+	go func() { <-session.Done(); release() }()
+	return nil
 }
 
 type temporaryStore interface {
