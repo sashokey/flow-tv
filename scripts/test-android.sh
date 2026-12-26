@@ -13,6 +13,13 @@ for test in CadenceTest PlaybackTest SurfaceTest; do
     "${temp}/${test}"
     echo "${test} passed"
 done
+compiler=$(command -v javac)
+compiler=$(realpath "${compiler}")
+jni="${compiler%/bin/javac}/include"
+compile_cpp clang++ -isystem "${jni}" -isystem "${jni}/darwin" -isystem "${out}/prefix/include" \
+    android/tests/SourceTest.cpp -o "${temp}/SourceTest"
+"${temp}/SourceTest"
+echo "SourceTest passed"
 compile_cpp clang++ -O3 android/tests/BlockDifferenceTest.cpp opensvpflow/block_difference.cpp -o "${temp}/difference"
 "${temp}/difference"
 echo "BlockDifferenceTest passed"

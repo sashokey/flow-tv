@@ -1,20 +1,60 @@
 #pragma once
 #include <jni.h>
+#include <algorithm>
 #include <array>
+#include <cerrno>
 #include <charconv>
+#include <chrono>
 #include <memory>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 extern "C" {
 #include <libavformat/avio.h>
 #include <libavutil/dict.h>
+#include <libavutil/error.h>
 #include <openssl/sha.h>
 }
 
 class VerifiedSource {
     static constexpr int sampleSize=65536;
+
+    static bool transient(int status){
+        return status==AVERROR_EOF||status==AVERROR_HTTP_SERVER_ERROR||
+            status==AVERROR_HTTP_TOO_MANY_REQUESTS||status==AVERROR(ETIMEDOUT)||
+            status==AVERROR(ECONNRESET)||status==AVERROR(ECONNREFUSED)||
+            status==AVERROR(ECONNABORTED)||status==AVERROR(EPIPE)||
+            status==AVERROR(ENETDOWN)||status==AVERROR(ENETUNREACH)||
+            status==AVERROR(EHOSTUNREACH)||status==AVERROR(EAGAIN);
+    }
+
+    template<class Alive> class Verification {
+        using Clock=std::chrono::steady_clock;
+        Alive& alive;
+        const Clock::time_point retryDeadline=Clock::now()+std::chrono::seconds(45);
+        bool repeating=false;
+        static int interrupt(void* context){
+            auto& current=*static_cast<Verification*>(context);
+            return !current.alive()||(current.repeating&&Clock::now()>=current.retryDeadline);
+        }
+    public:
+        explicit Verification(Alive& selected):alive(selected){}
+        AVIOInterruptCB callback{interrupt,this};
+        void check(bool retrying){
+            repeating=retrying;
+            if(interrupt(this))throw std::runtime_error("verification interrupted");
+        }
+        void retry(int attempt){
+            if(attempt>=4)throw std::runtime_error("range unavailable");
+            auto next=Clock::now()+std::chrono::milliseconds(250<<attempt);
+            while(Clock::now()<next){
+                check(true);
+                std::this_thread::sleep_until(std::min(next,Clock::now()+std::chrono::milliseconds(20)));
+            }
+        }
+    };
 
     static std::string get(JNIEnv* env,jobject spec,jclass type,const char* key){
         auto field=env->GetFieldID(type,key,"Ljava/lang/String;");
@@ -27,23 +67,39 @@ class VerifiedSource {
         env->DeleteLocalRef(obj);
         return value;
     }
-    void sample(int64_t from,const std::string& expected)const{
+    bool sample(int64_t from,const std::string& expected,const AVIOInterruptCB& interrupt)const{
         AVIOContext* io=nullptr;
         AVDictionary* options=nullptr;
-        av_dict_set(&options,"ca_file",ca.c_str(),0);
-        av_dict_set(&options,"tls_verify","1",0);
-        av_dict_set(&options,"timeout","6000000",0);
-        av_dict_set(&options,"headers",(headers()+"\r\n").c_str(),0);
-        av_dict_set_int(&options,"offset",from,0);
-        av_dict_set_int(&options,"end_offset",from+sampleSize,0);
-        av_dict_set(&options,"seekable","1",0);
-        av_dict_set(&options,"max_redirects","0",0);
-        int status=avio_open2(&io,url.c_str(),AVIO_FLAG_READ,nullptr,&options);
+        auto fields=headers()+"\r\n";
+        if(av_dict_set(&options,"ca_file",ca.c_str(),0)<0||
+            av_dict_set(&options,"tls_verify","1",0)<0||
+            av_dict_set(&options,"timeout","6000000",0)<0||
+            av_dict_set(&options,"headers",fields.c_str(),0)<0||
+            av_dict_set_int(&options,"offset",from,0)<0||
+            av_dict_set_int(&options,"end_offset",from+sampleSize,0)<0||
+            av_dict_set(&options,"seekable","1",0)<0||
+            av_dict_set(&options,"max_redirects","0",0)<0){
+            av_dict_free(&options);
+            throw std::runtime_error("range options");
+        }
+        int status=avio_open2(&io,url.c_str(),AVIO_FLAG_READ,&interrupt,&options);
+        bool unused=options!=nullptr;
         av_dict_free(&options);
-        if(status<0)throw std::runtime_error("https");
+        if(status<0){
+            if(status==AVERROR_EXIT)throw std::runtime_error("verification interrupted");
+            if(transient(status))return false;
+            throw std::runtime_error("https");
+        }
         std::unique_ptr<AVIOContext,decltype(&avio_close)> file(io,avio_close);
+        if(unused||!io||avio_size(io)!=length)throw std::runtime_error("range");
         std::vector<uint8_t> data(sampleSize);
-        if(avio_size(io)!=length||avio_read(io,data.data(),sampleSize)!=sampleSize)throw std::runtime_error("range");
+        int count=avio_read(io,data.data(),sampleSize);
+        if(count!=sampleSize){
+            int error=count<0?count:io->error;
+            if(error==AVERROR_EXIT)throw std::runtime_error("verification interrupted");
+            if(transient(error)||error==AVERROR(EIO)||(!error&&io->eof_reached))return false;
+            throw std::runtime_error("range");
+        }
         std::array<unsigned char,32> digest{};
         if(!SHA256(data.data(),data.size(),digest.data()))throw std::runtime_error("digest");
         constexpr std::string_view digits="0123456789abcdef";
@@ -54,6 +110,7 @@ class VerifiedSource {
             hex.push_back(digits[byte&15]);
         }
         if(expected!=hex)throw std::runtime_error("mismatch");
+        return true;
     }
 public:
     std::string url,sha,ca,proof;
@@ -78,21 +135,28 @@ public:
 
     template<class Alive> void verify(Alive alive)const{
         if(!remote())return;
+        Verification<Alive> verification(alive);
         std::istringstream input(proof);
         std::string chunk;
         int64_t next=0;
         int verified=0;
         while(std::getline(input,chunk,',')){
             auto middle=chunk.find('_');
-            if(!alive()||middle==std::string::npos||++verified>6)throw std::runtime_error("source");
+            if(middle==std::string::npos||++verified>6)throw std::runtime_error("source");
             int64_t from=0;
             const char* endOffset=&chunk.at(middle);
             auto [last,error]=std::from_chars(chunk.data(),endOffset,from);
             if(error!=std::errc{}||last!=endOffset||from<next||from>length-sampleSize)
                 throw std::runtime_error("offset");
-            sample(from,chunk.substr(middle+1));
+            const auto expected=chunk.substr(middle+1);
+            for(int attempt=0;;++attempt){
+                verification.check(attempt>0);
+                if(sample(from,expected,verification.callback))break;
+                verification.retry(attempt);
+            }
             next=from+sampleSize;
         }
         if(verified!=6)throw std::runtime_error("samples");
+        verification.check(false);
     }
 };

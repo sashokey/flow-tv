@@ -1,0 +1,149 @@
+#include "../native/source.h"
+#include "../native/foreign.h"
+#include <algorithm>
+#include <cassert>
+#include <map>
+#include <libavutil/error.h>
+
+struct AVDictionary {
+    std::map<std::string,std::string> options;
+};
+
+namespace {
+constexpr int block=65536;
+const std::string tag(64,'a');
+const std::string uri="https://127.0.0.1:8443/movie";
+enum class Fault { None, Open, Body, ShortEof, EmptyEof, Empty, Length, Digest, Cancel, Option, Unused };
+struct Requests {
+    Fault fault=Fault::None;
+    int error=0;
+    bool persistent=false;
+    bool selected=true;
+    int opened=0;
+    int closed=0;
+    int hashed=0;
+    std::vector<int64_t> offsets;
+    bool disrupted()const{
+        return offsets.size()==3 || (persistent && offsets.size()>3);
+    }
+};
+Requests calls;
+}
+
+extern "C" int av_dict_set(AVDictionary** options,const char* key,const char* value,int) {
+    if(calls.fault==Fault::Option&&std::string_view(key)=="tls_verify")return AVERROR(ENOMEM);
+    if(!*options)*options=new AVDictionary;
+    (*options)->options[key]=value;
+    return 0;
+}
+
+extern "C" int av_dict_set_int(AVDictionary** options,const char* key,int64_t value,int flags) {
+    return av_dict_set(options,key,std::to_string(value).c_str(),flags);
+}
+
+extern "C" void av_dict_free(AVDictionary** options) {
+    delete *options;
+    *options=nullptr;
+}
+
+extern "C" int avio_open2(AVIOContext** io,const char* url,int flags,
+        const AVIOInterruptCB* interrupt,AVDictionary** options) {
+    assert(url==uri && flags==AVIO_FLAG_READ && *options);
+    const auto& values=(*options)->options;
+    auto offset=std::stoll(values.at("offset"));
+    calls.offsets.push_back(offset);
+    assert(values.at("headers")=="If-Match: \""+tag+"\"\r\n");
+    assert(values.at("ca_file")=="sender.pem" && values.at("tls_verify")=="1");
+    assert(values.at("max_redirects")=="0" && values.at("seekable")=="1");
+    assert(std::stoll(values.at("end_offset"))==offset+block);
+    if(calls.fault!=Fault::Unused)av_dict_free(options);
+    if(calls.disrupted()){
+        if(calls.fault==Fault::Open)return calls.error;
+        if(calls.fault==Fault::Cancel){
+            calls.selected=false;
+            assert(interrupt && interrupt->callback(interrupt->opaque));
+            return AVERROR_EXIT;
+        }
+    }
+    *io=new AVIOContext{};
+    ++calls.opened;
+    return 0;
+}
+
+extern "C" int avio_close(AVIOContext* io) {
+    ++calls.closed;
+    delete io;
+    return 0;
+}
+
+extern "C" int64_t avio_size(AVIOContext*) {
+    return calls.fault==Fault::Length&&calls.disrupted() ? 7*block : 6*block;
+}
+
+extern "C" int avio_read(AVIOContext* io,unsigned char* data,int count) {
+    assert(count==block);
+    if(calls.fault==Fault::Body&&calls.disrupted()){
+        io->error=calls.error;
+        return block/4;
+    }
+    if(calls.disrupted()){
+        if(calls.fault==Fault::ShortEof||calls.fault==Fault::EmptyEof){
+            io->eof_reached=1;
+            return calls.fault==Fault::ShortEof?block/4:0;
+        }
+        if(calls.fault==Fault::Empty)return AVERROR_EOF;
+    }
+    auto bytes=foreignBuffer(data,block);
+    std::fill(bytes.begin(),bytes.end(),uint8_t{7});
+    return block;
+}
+
+extern "C" unsigned char* SHA256(const unsigned char* data,size_t count,unsigned char* digest) {
+    assert(count==block && *data==7);
+    ++calls.hashed;
+    auto result=foreignBuffer(digest,32);
+    std::fill(result.begin(),result.end(),calls.fault==Fault::Digest&&calls.disrupted()?uint8_t{1}:uint8_t{0});
+    return digest;
+}
+
+static bool verify(Fault fault,int error=0,bool persistent=false) {
+    calls=Requests{};
+    calls.fault=fault;
+    calls.error=error;
+    calls.persistent=persistent;
+    VerifiedSource source(nullptr,nullptr);
+    source.url=uri;
+    source.ca="sender.pem";
+    source.sha=tag;
+    source.length=6*block;
+    for(int i=0;i<6;++i)source.proof+=(i ? "," : "")+std::to_string(i*block)+"_"+std::string(64,'0');
+    try{
+        source.verify([]{return calls.selected;});
+    }catch(const std::runtime_error&){
+        assert(calls.opened==calls.closed);
+        return false;
+    }
+    assert(calls.opened==calls.closed && calls.hashed==6);
+    return true;
+}
+
+int main() {
+    const std::vector<int64_t> normal{0,block,2*block,3*block,4*block,5*block};
+    const std::vector<int64_t> recovered{0,block,2*block,2*block,3*block,4*block,5*block};
+    if(!verify(Fault::None)||calls.offsets!=normal)return 1;
+    if(!verify(Fault::Open,AVERROR_EOF)||calls.offsets!=recovered)return 2;
+    if(!verify(Fault::Body,AVERROR(EIO))||calls.offsets!=recovered)return 3;
+    if(!verify(Fault::Open,AVERROR_HTTP_SERVER_ERROR)||calls.offsets!=recovered)return 4;
+    if(!verify(Fault::Open,AVERROR(ETIMEDOUT))||calls.offsets!=recovered)return 5;
+    for(auto fault:{Fault::ShortEof,Fault::EmptyEof,Fault::Empty})
+        if(!verify(fault)||calls.offsets!=recovered)return 12;
+    for(int status:{AVERROR(EIO),AVERROR_EXIT,AVERROR_INVALIDDATA,AVERROR_HTTP_FORBIDDEN,
+                    AVERROR_HTTP_UNAUTHORIZED,AVERROR_HTTP_OTHER_4XX})
+        if(verify(Fault::Open,status)||calls.offsets.size()!=3)return 6;
+    for(auto fault:{Fault::Digest,Fault::Length,Fault::Cancel})
+        if(verify(fault)||calls.offsets.size()!=3)return 7;
+    if(verify(Fault::Body,AVERROR_INVALIDDATA)||calls.offsets.size()!=3)return 8;
+    if(verify(Fault::Option)||!calls.offsets.empty())return 9;
+    if(verify(Fault::Unused)||calls.offsets.size()!=1)return 10;
+    if(verify(Fault::Open,AVERROR(ECONNRESET),true)||calls.offsets.size()<=3||calls.offsets.size()>8)return 11;
+}
