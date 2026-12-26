@@ -365,7 +365,7 @@
     "scripts/build-mac.sh": "ed67e8862598ee90ce94574702612c15ddb4bcd1594239e3c5bc2a59ac622168",
     "scripts/test-mac.sh": "3a05e7cd5b76d5c8f844eceb0b1410204ff9226d47e9ba39256b82e2f60a4287",
     "scripts/test-android.sh": "0b6dfe634e04dea25f8ebc90147ba3af0406913179d1d70a42d2f14f28d12827",
-    "scripts/test-launch.sh": "0e4646bd94631417739c105c0579ee623cd4690b431d1bc6a1ba9d5f0115af11",
+    "scripts/test-launch.sh": "8f06a993f0d20e52ac50cab2d4d653b12f5141d5ef8541d6d83640ca5fa0e752",
     "scripts/test-deps.sh": "c6a460d8fd9e69e3ef6402b3459e8d199047be634f4db419a054a473d4f27f0d",
     "scripts/cgo-clang.sh": "4dc1d331102b582101868b02a085462e5648341cc0c143393ca7811acec2dcd3",
     "scripts/mac-env.sh": "d1119e4c99742c6ed97f3a1688f53fc534968149565d20e05b32dc85863a53d3",

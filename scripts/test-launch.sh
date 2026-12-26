@@ -12,11 +12,12 @@ trap 'rm -rf "$temp"' EXIT
 cmp "${temp}/fixture" "${temp}/fixture.received"
 python3 -B -Werror android/tests/entry_test.py
 src=android/src/local/flowtv/player
-bash scripts/java-check.sh "${out}" -d "${temp}" "${src}"/{LaunchLink,TrustStore,DurableTrust,Exchange,Enrollment,Entry,SourceSpec}.java android/tests/{LaunchLinkTest,DurableTrustTest,ExchangeTest,EntryTest,SourceSpecTest}.java
+bash scripts/java-check.sh "${out}" -d "${temp}" "${src}"/{LaunchLink,TrustStore,DurableTrust,Exchange,Enrollment,Entry,SourceSpec,StartReceipt,Lifetime}.java android/tests/{LaunchLinkTest,DurableTrustTest,ExchangeTest,EntryTest,SourceSpecTest,StartReceiptTest}.java
 java -cp "${temp}" local.flowtv.player.SourceSpecTest "${temp}/fixture.metadata"
 java -cp "${temp}" local.flowtv.player.DurableTrustTest "${temp}"
 java -cp "${temp}" local.flowtv.player.EntryTest
 java -cp "${temp}" local.flowtv.player.ExchangeTest
+java -cp "${temp}" local.flowtv.player.StartReceiptTest
 java -cp "${temp}" local.flowtv.player.LaunchLinkTest "${temp}/fixture.received"
 python3 -B -Werror tests/contracts/loopback.py "${temp}"
 mkdir -p "${temp}/receiver"

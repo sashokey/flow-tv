@@ -120,7 +120,7 @@ final class SourceSpec implements AutoCloseable {
     }
 
     void started() throws IOException, GeneralSecurityException {
-        Exchange.retry(() -> signal("started"));
+        signal("started");
         lease.confirm(System.nanoTime());
     }
 

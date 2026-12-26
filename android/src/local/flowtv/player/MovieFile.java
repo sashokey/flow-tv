@@ -5,6 +5,7 @@ import org.checkerframework.checker.nullness.qual.Nullable;
 import android.content.Context;
 import android.net.Uri;
 import android.os.ParcelFileDescriptor;
+import android.os.SystemClock;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.util.concurrent.ScheduledExecutorService;
@@ -15,7 +16,7 @@ final class MovieFile implements AutoCloseable {
     private final @Nullable Uri local;
     private final @Nullable LaunchLink launch;
     private final byte @Nullable [] proof;
-    private volatile boolean notified;
+    private final StartReceipt receipt = new StartReceipt(SystemClock::elapsedRealtime);
     private @Nullable ParcelFileDescriptor fd;
     private @Nullable SourceSpec remote;
     private @Nullable ScheduledFuture<?> lease;
@@ -55,22 +56,16 @@ final class MovieFile implements AutoCloseable {
     }
 
     void started(ScheduledExecutorService executor,Runnable lost) {
-        if (notified || launch == null || remote == null) return;
-        notified = true;
-        SourceSpec source = remote;
-        executor.execute(() -> {
-            try {
-                source.started();
-            } catch (IOException | GeneralSecurityException error) {
-                lost.run();
-            }
-        });
+        if (remote != null) receipt.start(executor,remote::started,lost);
     }
+
+    void cancelStart() { receipt.close(); }
 
     int descriptor() { return fd == null ? -1 : fd.getFd(); }
     @Nullable SourceSpec network() { return remote; }
 
     @Override public void close() throws IOException {
+        cancelStart();
         if (lease != null) lease.cancel(true);
         if (fd != null) fd.close();
         if (remote != null) remote.close();

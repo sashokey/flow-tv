@@ -128,6 +128,7 @@ final class Playback implements SurfaceHolder.Callback {
         MovieFile source = selected;
         selected = null;
         if (source == null) return;
+        source.cancelStart();
         media.execute(() -> {
             try {
                 source.close();
