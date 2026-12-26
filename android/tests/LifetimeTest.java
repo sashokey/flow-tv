@@ -4,6 +4,8 @@ public final class LifetimeTest {
     static void require(boolean valid) {if (!valid) throw new AssertionError();}
     public static void main(String[] args) {
         testInterruptedPlayback();
+        failedSelection(false);
+        failedSelection(true);
         Lifetime life = new Lifetime();
         life.replace();
         require(life.start()==0);
@@ -23,6 +25,26 @@ public final class LifetimeTest {
         require(life.complete(finalRun));
         require(!life.complete(finalRun) && life.start()==0);
         System.out.println("LifetimeTest passed");
+    }
+
+    private static void failedSelection(boolean restored) {
+        Lifetime life=new Lifetime();
+        life.visible(true);
+        life.surface(true);
+        life.replace();
+        int old=life.start();
+        life.surface(false);
+        if(restored){
+            life.surface(true);
+            require(life.start()!=old);
+        }
+        require(!life.complete(old));
+        require(life.endSelection());
+        require(!life.endSelection() && !life.running());
+        life.surface(true);
+        require(life.start()==0);
+        life.replace();
+        require(life.start()!=0);
     }
 
     private static void testInterruptedPlayback() {

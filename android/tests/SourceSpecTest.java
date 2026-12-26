@@ -14,6 +14,14 @@ public final class SourceSpecTest {
     }
     public static void main(String[] args) throws Exception {
         SourceSpec.Lease lease=new SourceSpec.Lease(0);
+        if (lease.verificationTime(45000000000L,0) != 15000 ||
+                lease.verificationTime(60000000000L,0) != 0)
+            throw new AssertionError("exceeded confirmed lease");
+        SourceSpec.Lease renewed=new SourceSpec.Lease(40000000000L);
+        if (renewed.verificationTime(45000000000L,0) != 20000 ||
+                renewed.verificationTime(50000000000L,-5000) != 15000 ||
+                renewed.verificationTime(65000000000L,-20000) != 0)
+            throw new AssertionError("unbounded sender check");
         java.io.IOException lost=new java.io.EOFException();
         if (lease.expired(lost,20000000000L) || lease.expired(lost,40000000000L) ||
                 !lease.expired(lost,60000000000L)) throw new AssertionError("heartbeat grace");

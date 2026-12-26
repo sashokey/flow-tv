@@ -5,6 +5,7 @@ import org.checkerframework.checker.nullness.qual.Nullable;
 import java.io.Closeable;
 import java.io.IOException;
 import java.io.InterruptedIOException;
+import java.net.SocketTimeoutException;
 import java.security.GeneralSecurityException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -26,9 +27,10 @@ final class RemoteRequest {
 
     RemoteRequest independent() { return new RemoteRequest(interrupts); }
 
-    synchronized void cancel() {
+    void cancel() { cancelWith(new InterruptedIOException()); }
+
+    private synchronized void cancelWith(InterruptedIOException failure) {
         if (cancelled != null) return;
-        InterruptedIOException failure = new InterruptedIOException();
         cancelled = failure;
         notifyAll();
         Closeable transfer = active;
@@ -68,23 +70,31 @@ final class RemoteRequest {
         }
     }
 
-    <T> T fetch(LongSupplier remaining,Attempt<T> read) throws IOException,GeneralSecurityException {
+    <T> T bounded(LongSupplier remaining,Exchange.Request<T> operation) throws IOException,GeneralSecurityException {
         check();
         long budget = remaining.getAsLong();
-        if (budget <= 0) throw new InterruptedIOException();
-        ScheduledFuture<?> deadline = interrupts.schedule(this::cancel,budget,TimeUnit.MILLISECONDS);
+        if (budget <= 0) throw new SocketTimeoutException();
+        ScheduledFuture<?> deadline = interrupts.schedule(
+                () -> cancelWith(new SocketTimeoutException()),budget,TimeUnit.MILLISECONDS);
         try {
+            T response = operation.send();
+            check();
+            if (remaining.getAsLong() <= 0) throw new SocketTimeoutException();
+            return response;
+        } finally {
+            deadline.cancel(false);
+        }
+    }
+
+    <T> T fetch(LongSupplier remaining,Attempt<T> read) throws IOException,GeneralSecurityException {
+        return bounded(remaining,() -> {
             long delay = 250;
             for (int failures=0;;failures++) {
                 check();
-                if (remaining.getAsLong() <= 0) throw new InterruptedIOException();
+                if (remaining.getAsLong() <= 0) throw new SocketTimeoutException();
                 try {
-                    T response = read.send(failures);
-                    check();
-                    if (remaining.getAsLong() <= 0) throw new InterruptedIOException();
-                    return response;
+                    return read.send(failures);
                 } catch (IOException error) {
-                    check();
                     if (!Exchange.transientFailure(error)) throw error;
                 } finally {
                     detach();
@@ -92,8 +102,6 @@ final class RemoteRequest {
                 pause(Math.min(delay,remaining.getAsLong()));
                 delay = Math.min(delay * 2,2000);
             }
-        } finally {
-            deadline.cancel(false);
-        }
+        });
     }
 }

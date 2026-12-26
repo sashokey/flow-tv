@@ -56,7 +56,11 @@ final class Lifetime {
     }
 
     boolean complete(int key) {
-        if (!current(key)) return false;
+        return current(key) && endSelection();
+    }
+
+    boolean endSelection() {
+        if (!selected) return false;
         selected = false;
         active = 0;
         return true;

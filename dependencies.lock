@@ -484,7 +484,7 @@
     "mac/cmd/checktypes/main.go": "2107be9c1ddfbf0222f5007581db7b9f1de2467d00961db6e22d88001f912961",
     "mac/cmd/checktypes/inferred.go": "2922160fef248fdf7027a3768bccbd6d8e8d247cee899e5c5e47c137f3c8e3f1"
   },
-  "jni": "137f485fdf6352e2655b03a7915387ea39ed7862cabf99b71c05a4072bfa4f16",
+  "jni": "8afcb3ba9fa406417e81fd62ad379d25c7575c9f94e9fe8c2022f31a2b1df268",
   "nativeFiles": {
     "bin/cargo": "432da83b271c72c79fcb29a09d71a29f1fc6e7ccb09253545b7b0e1175908808",
     "bin/cargo-clippy": "89f22e83b7530e161335f56c324c58f923a94cec3bda4b55526bb8d1a4ccd104",

@@ -3,17 +3,41 @@ package local.flowtv.player;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.io.File;
+import java.net.ProtocolException;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.atomic.AtomicLong;
 
 class Receive {
     static BufferedReader input=new BufferedReader(new InputStreamReader(System.in,StandardCharsets.US_ASCII));
     static LaunchLink receive(TrustStore trust) throws Exception {
         return LaunchLink.parse(input.readLine(),System.currentTimeMillis(),trust,true);
     }
+    private static void invalidReply(SourceSpec source,ScheduledExecutorService timer,
+                                     ScheduledExecutorService signals) throws Exception {
+        AtomicLong clock = new AtomicLong();
+        try (StartReceipt receipt = new StartReceipt(clock::get)) {
+            FutureTask<Boolean> result = new FutureTask<>(() -> {
+                try {
+                    source.started(new RemoteRequest(timer),receipt);
+                    return false;
+                } catch (ProtocolException expected) {
+                    return true;
+                }
+            });
+            signals.execute(result);
+            if (!"expire".equals(input.readLine())) throw new AssertionError();
+            clock.set(45000);
+            System.out.println("expired");
+            if (!result.get(3,TimeUnit.SECONDS)) throw new AssertionError("invalid state accepted");
+            System.out.println("denied");
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         File dir=new File(args[0]);
         File storage=new File(dir,"binding");
@@ -28,20 +52,70 @@ class Receive {
         TrustStore fresh=new TrustStore(new DurableTrust(storage));
         LaunchLink link=receive(fresh);
         ScheduledExecutorService timer=Executors.newSingleThreadScheduledExecutor();
+        ScheduledExecutorService signals=Executors.newSingleThreadScheduledExecutor();
         RemoteRequest request=new RemoteRequest(timer);
-        StartReceipt receipt=new StartReceipt(()->TimeUnit.NANOSECONDS.toMillis(System.nanoTime()));
-        try(SourceSpec source=SourceSpec.resolve(link,fresh.proof(link),dir,request,receipt::remaining)){
+        AtomicLong origin = new AtomicLong(System.nanoTime());
+        boolean replay = args.length == 2 && "budget".equals(args[1]);
+        AtomicLong clock = new AtomicLong();
+        StartReceipt receipt = new StartReceipt(() -> replay ? clock.get()
+                : TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-origin.get()));
+        FutureTask<Boolean> advance = new FutureTask<>(() -> {
+            if (!"advance".equals(input.readLine())) return false;
+            clock.set(4000);
+            System.out.println("advanced");
+            return true;
+        });
+        if (replay) signals.execute(advance);
+        try(SourceSpec source=SourceSpec.resolve(link,fresh.proof(link),dir,request,receipt)){
             if(source.length!=700000||source.start!=4200000||source.end!=27840000||!source.url.startsWith(link.base()))throw new AssertionError();
-            source.heartbeat(new RemoteRequest(timer));
+            if (replay) {
+                if (!advance.get(5,TimeUnit.SECONDS)) throw new AssertionError();
+                System.out.println(receipt.remaining());
+            }
+            source.heartbeat(new RemoteRequest(timer),receipt);
             System.out.println("resolved");
-            if(!"start".equals(input.readLine()))throw new AssertionError();
-            source.started(new RemoteRequest(timer));
-            System.out.println("started");
-            source.notification(new RemoteRequest(timer)).close();
+            String command=input.readLine();
+            if (command == null) throw new AssertionError();
+            if ("invalid".equals(command)) {
+                invalidReply(source,timer,signals);
+            } else {
+                notifyStart(command,source,receipt,timer,signals,origin);
+            }
+            if(!"closed".equals(command))source.notification(new RemoteRequest(timer)).close();
         }finally{
+            receipt.close();
+            signals.shutdownNow();
             timer.shutdownNow();
+            if(!signals.awaitTermination(5,TimeUnit.SECONDS))throw new AssertionError();
             if(!timer.awaitTermination(5,TimeUnit.SECONDS))throw new AssertionError();
         }
         System.out.println("stopped");
+    }
+
+    private static void notifyStart(String command,SourceSpec source,StartReceipt receipt,
+                                    ScheduledExecutorService timer,ScheduledExecutorService signals,
+                                    AtomicLong origin) throws Exception {
+        boolean closed="closed".equals(command);
+        boolean pending="pending".equals(command);
+        if("late".equals(command)||closed||pending||"reordered".equals(command))
+            origin.set(System.nanoTime()-TimeUnit.MILLISECONDS.toNanos(44800));
+        else if(!"start".equals(command)&&!"budget".equals(command))throw new AssertionError();
+        RemoteRequest announcement=new RemoteRequest(timer);
+        ArrayBlockingQueue<String> outcome=new ArrayBlockingQueue<>(1);
+        receipt.start(signals,() -> {
+            source.checkSender(new RemoteRequest(timer),receipt);
+            outcome.add("available");
+        },() -> {
+            try {
+                source.started(announcement,receipt);
+            } catch (java.io.IOException error) {
+                if (closed||pending) origin.set(System.nanoTime()-TimeUnit.MILLISECONDS.toNanos(closed ? 64200 : 63000));
+                throw error;
+            }
+            outcome.add("started");
+        },()->outcome.add("failed"));
+        String resultName=outcome.poll(12,TimeUnit.SECONDS);
+        if(resultName==null)throw new AssertionError();
+        System.out.println(resultName);
     }
 }

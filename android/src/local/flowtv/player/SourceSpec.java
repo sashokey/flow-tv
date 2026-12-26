@@ -1,8 +1,11 @@
 package local.flowtv.player;
 
+import org.checkerframework.checker.nullness.qual.Nullable;
+
 import java.io.Closeable;
 import java.io.File;
 import java.io.IOException;
+import java.net.ProtocolException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -10,9 +13,9 @@ import java.security.GeneralSecurityException;
 import java.util.Base64;
 import java.util.StringJoiner;
 import java.util.concurrent.TimeUnit;
-import java.util.function.LongSupplier;
 
 final class SourceSpec implements AutoCloseable {
+    static final long HEARTBEAT_MS = TimeUnit.SECONDS.toMillis(20);
     private static final String[] TYPES = {"video/x-matroska", "video/mp4", "video/webm",
             "video/quicktime", "video/x-msvideo", "video/mp2t", "video/mpeg"};
     private static final int BLOCK = 65536;
@@ -32,9 +35,15 @@ final class SourceSpec implements AutoCloseable {
         private long confirmed;
 
         Lease(long now) { confirmed = now; }
-        void confirm(long now) { confirmed = now; }
-        boolean expired(IOException error,long now) {
+        synchronized void confirm(long now) {
+            if (now-confirmed > 0) confirmed = now;
+        }
+        synchronized boolean expired(IOException error,long now) {
             return !Exchange.transientFailure(error) || now-confirmed>=GRACE;
+        }
+        synchronized long verificationTime(long now,long startupRemaining) {
+            long leaseRemaining = TimeUnit.NANOSECONDS.toMillis(GRACE - (now-confirmed));
+            return Math.max(0L,Math.min(leaseRemaining,HEARTBEAT_MS + startupRemaining));
         }
     }
 
@@ -83,23 +92,25 @@ final class SourceSpec implements AutoCloseable {
         return new Metadata(data);
     }
 
-    static SourceSpec resolve(LaunchLink link,byte[] proof,File cache,RemoteRequest request,LongSupplier remaining)
+    static SourceSpec resolve(LaunchLink link,byte[] proof,File cache,RemoteRequest request,StartReceipt receipt)
             throws GeneralSecurityException, IOException {
         if (link.action != LaunchLink.PLAY || proof.length != 32) throw new SecurityException();
-        Response response = request.fetch(remaining,failures -> metadata(link,proof,request,failures));
+        Response response = request.fetch(receipt::remaining,failures -> metadata(link,proof,request,failures,receipt.now()));
+        receipt.admit(response.sentAt(),response.budget());
         return new SourceSpec(link,response.info(),response.certificate(),cache);
     }
 
-    private record Response(Metadata info, byte[] certificate) {}
+    private record Response(Metadata info, byte[] certificate,long sentAt,long budget) {}
 
-    private static Response metadata(LaunchLink link,byte[] proof,RemoteRequest request,int failures)
+    private static Response metadata(LaunchLink link,byte[] proof,RemoteRequest request,int failures,long sentAt)
             throws GeneralSecurityException,IOException {
         try (Exchange channel = new Exchange(link)) {
             request.attach(channel);
             channel.metadata(proof.length,failures);
             channel.send(proof);
-            Metadata info = decode(channel.receive(200), link.session);
-            return new Response(info,channel.certificate());
+            Exchange.Reply reply = channel.reply(200);
+            Metadata info = decode(reply.data(), link.session);
+            return new Response(info,channel.certificate(),sentAt,reply.startupMillis());
         }
     }
 
@@ -124,26 +135,40 @@ final class SourceSpec implements AutoCloseable {
         }
     }
 
-    void started(RemoteRequest request) throws IOException, GeneralSecurityException {
-        signal(launch,resource + "/started",request);
+    void started(RemoteRequest request,StartReceipt receipt) throws IOException, GeneralSecurityException {
+        request.bounded(receipt::remaining,() -> {
+            Exchange.Reply result = signal(launch,resource + "/started",request,receipt);
+            if (!result.opened()) throw new ProtocolException();
+            return result;
+        });
         lease.confirm(System.nanoTime());
     }
 
-    void heartbeat(RemoteRequest request) throws IOException, GeneralSecurityException {
+    void checkSender(RemoteRequest request,StartReceipt receipt) throws IOException, GeneralSecurityException {
+        request.fetch(() -> lease.verificationTime(System.nanoTime(),receipt.remaining()),attempt -> {
+            Exchange.Reply result = signal(launch,resource + "/heartbeat",request,null);
+            if (!result.opened()) throw new IOException("playback pending");
+            return result;
+        });
+        lease.confirm(System.nanoTime());
+    }
+
+    void heartbeat(RemoteRequest request,StartReceipt receipt) throws IOException, GeneralSecurityException {
         try {
-            Exchange.retry(() -> signal(launch,resource + "/heartbeat",request));
+            receipt.heartbeat(() -> signal(launch,resource + "/heartbeat",request,null).opened());
             lease.confirm(System.nanoTime());
         } catch (IOException error) {
             if (lease.expired(error,System.nanoTime())) throw error;
         }
     }
 
-    private static byte[] signal(LaunchLink launch,String path,RemoteRequest reply)
+    private static Exchange.Reply signal(LaunchLink launch,String path,RemoteRequest reply,@Nullable StartReceipt receipt)
             throws IOException, GeneralSecurityException {
         try (Exchange channel = new Exchange(launch)) {
             reply.attach(channel);
             channel.post(path,0);
-            return channel.receive(204);
+            if (receipt != null) receipt.submitted();
+            return channel.reply(204);
         } finally {
             reply.detach();
         }
@@ -157,7 +182,7 @@ final class SourceSpec implements AutoCloseable {
 
     private static void stop(LaunchLink sender,String path,RemoteRequest reply) throws IOException {
         try {
-            signal(sender,path,reply);
+            signal(sender,path,reply,null);
         } catch (GeneralSecurityException error) {
             throw new IOException(error);
         }

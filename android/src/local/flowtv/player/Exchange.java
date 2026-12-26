@@ -29,9 +29,24 @@ final class Exchange implements Closeable {
     private static final int TIMEOUT = 12000;
     private static final int SIGNAL_TIMEOUT = 3000;
     private static final int MAX_ATTEMPTS = 3;
+    static final long STARTUP_MS = 45000;
 
     interface Request<T> {
         T send() throws IOException, GeneralSecurityException;
+    }
+
+    record Reply(byte[] data,@Nullable String playback,@Nullable String startup) {
+        boolean opened() throws ProtocolException {
+            if ("started".equals(playback)) return true;
+            if ("pending".equals(playback)) return false;
+            throw new ProtocolException();
+        }
+        long startupMillis() throws ProtocolException {
+            if (startup == null || !startup.matches("[1-9][0-9]{0,4}")) throw new ProtocolException();
+            long millis = Long.parseLong(startup);
+            if (millis > STARTUP_MS) throw new ProtocolException();
+            return millis;
+        }
     }
 
     static boolean transientFailure(IOException error) {
@@ -120,6 +135,10 @@ final class Exchange implements Closeable {
         return response(socket.getInputStream(), expected);
     }
 
+    Reply reply(int expected) throws IOException {
+        return parse(socket.getInputStream(),expected);
+    }
+
     private static String line(InputStream in) throws IOException {
         ByteArrayOutputStream data = new ByteArrayOutputStream();
         while (data.size() < 2048) {
@@ -137,25 +156,40 @@ final class Exchange implements Closeable {
     }
 
     static byte[] response(InputStream in, int expected) throws IOException {
+        return parse(in,expected).data();
+    }
+
+    static Reply parse(InputStream in,int expected) throws IOException {
         String status=line(in);
         if (!status.startsWith("HTTP/1.1 " + expected + " ")) {
             if (status.matches("HTTP/1\\.1 (408|429|50[0234]) .*")) throw new IOException();
             throw new ProtocolException();
         }
         int length = -1;
+        @Nullable String playback = null;
+        @Nullable String startup = null;
         for (int i = 0; i < 32; i++) {
             String row = line(in);
             if (row.isEmpty()) {
-                if (expected == 204 && length <= 0) return new byte[0];
+                if (expected == 204 && length <= 0) return new Reply(new byte[0],playback,startup);
                 if (length <= 0 || expected != 200) throw new ProtocolException();
                 byte[] data = new byte[length];
                 new java.io.DataInputStream(in).readFully(data);
-                return data;
+                return new Reply(data,playback,startup);
             }
             int colon = row.indexOf(':');
             if (colon < 1) throw new ProtocolException();
             String key = row.substring(0, colon);
+            if (!key.equals(key.trim())) throw new ProtocolException();
             if (key.equalsIgnoreCase("Transfer-Encoding") || key.equalsIgnoreCase("Location")) throw new ProtocolException();
+            if (key.equalsIgnoreCase("Flow-Playback")) {
+                if (playback != null) throw new ProtocolException();
+                playback = row.substring(colon + 1).trim();
+            }
+            if (key.equalsIgnoreCase("Flow-Startup-Ms")) {
+                if (startup != null) throw new ProtocolException();
+                startup = row.substring(colon + 1).trim();
+            }
             if (key.equalsIgnoreCase("Content-Length")) {
                 String value = row.substring(colon + 1).trim();
                 if (length >= 0 || !value.matches("[0-9]{1,5}")) throw new ProtocolException();

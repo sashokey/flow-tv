@@ -3,6 +3,9 @@ package local.flowtv.player;
 import org.checkerframework.checker.nullness.qual.Nullable;
 
 import java.io.IOException;
+import java.io.InterruptedIOException;
+import java.net.ProtocolException;
+import java.net.SocketTimeoutException;
 import java.security.GeneralSecurityException;
 import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
@@ -14,48 +17,115 @@ final class StartReceipt implements AutoCloseable {
         void send() throws IOException, GeneralSecurityException;
     }
 
-    private static final long BUDGET_MS = 45000;
+    private static final long INITIAL_DELAY_MS = 250;
     private static final long MAX_DELAY_MS = 2000;
     private final LongSupplier elapsed;
-    private final long accepted;
+    private volatile long deadline;
+    private boolean admitted;
     private @Nullable Future<?> pending;
     private boolean finished;
+    private boolean submitted;
+    private boolean available;
+
+    private record Delivery(ScheduledExecutorService timer,Signal probe,Signal post,Runnable lost) {}
 
     StartReceipt(LongSupplier elapsed) {
         this.elapsed = elapsed;
-        accepted = elapsed.getAsLong();
+        deadline = now() + Exchange.STARTUP_MS;
     }
 
-    synchronized void start(ScheduledExecutorService timer,Signal signal,Runnable lost) {
+    long now() { return elapsed.getAsLong(); }
+
+    synchronized void admit(long sentAt,long permitted) throws IOException {
+        if (finished) throw new InterruptedIOException();
+        if (admitted || pending != null || permitted <= 0 || permitted > Exchange.STARTUP_MS)
+            throw new ProtocolException();
+        long current = now();
+        if (deadline-current <= 0 || current-sentAt < 0 || current-sentAt >= permitted)
+            throw new SocketTimeoutException();
+        deadline = sentAt + permitted;
+        admitted = true;
+    }
+
+    synchronized void start(ScheduledExecutorService timer,Signal probe,Signal signal,Runnable lost) {
         if (finished || pending != null) return;
-        pending = timer.submit(() -> send(timer,signal,lost,250));
+        Delivery delivery = new Delivery(timer,probe,signal,lost);
+        pending = timer.submit(() -> send(delivery,INITIAL_DELAY_MS,false));
+    }
+
+    synchronized void submitted() { submitted = true; }
+
+    void heartbeat(Exchange.Request<Boolean> request) throws IOException,GeneralSecurityException {
+        Exchange.retry(() -> {
+            long remainingAtSend = remaining();
+            boolean opened = request.send();
+            if (opened) confirmHeartbeat(remainingAtSend);
+            return opened;
+        });
+    }
+
+    synchronized void confirmHeartbeat(long remainingAtSend) {
+        long left = remaining();
+        if (submitted && remainingAtSend <= 0 && left > -SourceSpec.HEARTBEAT_MS) available = true;
     }
 
     long remaining() {
-        return BUDGET_MS - (elapsed.getAsLong() - accepted);
+        return deadline - now();
     }
 
-    private void send(ScheduledExecutorService timer,Signal signal,Runnable lost,long delay) {
-        if (remaining() <= 0) {
-            if (finish()) lost.run();
+    private synchronized boolean needsProbe() {
+        return !finished && submitted && !available;
+    }
+
+    private void expired(Delivery delivery) {
+        boolean denied = false;
+        if (needsProbe()) {
+            try {
+                delivery.probe().send();
+                finish();
+                return;
+            } catch (IOException error) {
+                denied = !Exchange.transientFailure(error);
+            } catch (GeneralSecurityException error) {
+                denied = true;
+            }
+        }
+        synchronized (this) {
+            if (!finish() || (!denied && available)) return;
+        }
+        delivery.lost().run();
+    }
+
+    private void send(Delivery delivery,long delay,boolean immediateUsed) {
+        long left = remaining();
+        synchronized (this) {
+            if (finished) return;
+        }
+        if (left <= 0) {
+            expired(delivery);
             return;
         }
         try {
-            signal.send();
+            delivery.post().send();
             finish();
         } catch (IOException error) {
-            synchronized (this) {
-                if (finished) return;
-                long wait = Math.min(delay, remaining());
-                if (Exchange.transientFailure(error) && wait > 0) {
-                    long next = Math.min(delay * 2, MAX_DELAY_MS);
-                    pending = timer.schedule(() -> send(timer,signal,lost,next),wait,TimeUnit.MILLISECONDS);
-                    return;
-                }
-            }
-            if (finish()) lost.run();
+            if (Exchange.transientFailure(error)) retry(delivery,delay,immediateUsed,remaining());
+            else if (finish()) delivery.lost().run();
         } catch (GeneralSecurityException error) {
-            if (finish()) lost.run();
+            if (finish()) delivery.lost().run();
+        }
+    }
+
+    private synchronized void retry(Delivery delivery,long delay,boolean immediateUsed,long left) {
+        if (finished) return;
+        if (left <= 0 || (immediateUsed && left <= delay)) {
+            pending = delivery.timer().schedule(() -> expired(delivery),Math.max(0L,left),TimeUnit.MILLISECONDS);
+        } else {
+            boolean immediate = left <= delay;
+            boolean used = immediateUsed || immediate;
+            long next = used ? INITIAL_DELAY_MS : Math.min(delay * 2, MAX_DELAY_MS);
+            pending = delivery.timer().schedule(() -> send(delivery,next,used),
+                    immediate ? 0 : delay,TimeUnit.MILLISECONDS);
         }
     }
 

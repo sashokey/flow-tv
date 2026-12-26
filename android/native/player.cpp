@@ -94,6 +94,7 @@ class PlaybackSession {
     Ns lastActivity=0;
     bool doubled=false;
     bool received=false;
+    bool announced=false;
     bool drained=false;
     bool active=true;
     bool preview=false;
@@ -241,6 +242,22 @@ class PlaybackSession {
         }
         return !sequence->backlog();
     }
+    void announce(jobject firstFrame){
+        if(announced||!view.hasPresented())return;
+        announced=true;
+        {
+            std::lock_guard lock(commands.guard);
+            if(selected())commands.started=true;
+        }
+        auto type=env->GetObjectClass(firstFrame);
+        auto run=type?env->GetMethodID(type,"run","()V"):nullptr;
+        if(run)env->CallVoidMethod(firstFrame,run);
+        if(auto cause=env->ExceptionOccurred()){
+            env->ExceptionClear();
+            throw cause;
+        }
+        if(!run)throw std::runtime_error("frame callback");
+    }
     void events(){
         if(active&&!movie.alive(timeline)){
             active=false;
@@ -248,7 +265,6 @@ class PlaybackSession {
         }
         std::lock_guard lock(commands.guard);
         if(!selected())return;
-        if(view.hasPresented())commands.started=true;
         commands.position=timeline.position();
         commands.duration=timeline.limit();
         commands.buffering=!received||movie.buffering||timeline.waiting();
@@ -257,7 +273,7 @@ public:
     PlaybackSession(JNIEnv* jni,jclass owner,int ticket,jobject mode,const VerifiedSource& source):
         env(jni),activity(owner),key(ticket),windowMode(mode),timeline(source.start,source.end),view(env){}
     ~PlaybackSession(){outputGate.detach(key);}
-    void open(jobject surface,int fd,int64_t resume,const VerifiedSource& source,bool paused){
+    void open(jobject surface,int fd,int64_t resume,const VerifiedSource& source,bool paused,jobject firstFrame){
         if(!windowMode)throw std::domain_error("refresh");
         source.verify([this]{return selected();});
         if(!selected())return;
@@ -279,6 +295,7 @@ public:
             playbackTurn([&]{
                 return commands.frames>0&&!timeline.waiting()&&(!sequence||view.available());
             },[&]{consume();},[&]{present();});
+            announce(firstFrame);
             if(finish()){
                 if(source.remote()&&timeline.prematureEnd())throw InterruptedStream{};
                 break;
@@ -295,15 +312,16 @@ public:
 };
 
 extern "C" JNIEXPORT jint JNICALL API(play)(JNIEnv* env,jclass activity,jint key,jobject surface,
-        jint fd,jobject mode,jlong start,jobject remote,jboolean paused){
+        jint fd,jobject mode,jlong start,jobject remote,jboolean paused,jobject firstFrame){
     std::lock_guard lock(playbackOwner);
     if(key!=commands.ticket)return 0;
     try{
         VerifiedSource source(env,remote);
         PlaybackSession session(env,activity,key,mode,source);
-        session.open(surface,fd,start,source,paused);
+        session.open(surface,fd,start,source,paused,firstFrame);
         return 0;
-    } catch(const InterruptedStream&){return remote?3:1;}
+    } catch(jthrowable cause){env->Throw(cause);return 1;}
+      catch(const InterruptedStream&){return remote?3:1;}
       catch(const std::domain_error&){return 2;}
       catch(...){return 1;}
 }

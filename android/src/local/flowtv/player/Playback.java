@@ -26,7 +26,7 @@ final class Playback implements SurfaceHolder.Callback {
     private final PlaybackControls controls = new PlaybackControls();
     private final Lifetime life = new Lifetime();
     private final MediaQueue media = new MediaQueue();
-    private final ScheduledThreadPoolExecutor timer = new ScheduledThreadPoolExecutor(1);
+    private final ScheduledThreadPoolExecutor timer = new ScheduledThreadPoolExecutor(2);
     private final Handler ui = new Handler(Looper.getMainLooper());
     private @Nullable MovieFile selected;
     private @Nullable Surface surface;
@@ -54,7 +54,6 @@ final class Playback implements SurfaceHolder.Callback {
     }
 
     void replace(MovieFile next) {
-        cancel();
         release();
         selected = next;
         paused = false;
@@ -86,15 +85,14 @@ final class Playback implements SurfaceHolder.Callback {
                         RemoteRequest request) {
         if (!life.current(id)) return;
         try {
-            source.open(player,timer,request,() -> ui.post(() -> {
-                if (source == selected) finish(key,1);
-            }));
+            source.open(player,timer,request,() -> lost(source));
             if (!life.current(id)) return;
             SourceSpec remote = source.network();
             ui.post(() -> {
                 if (life.current(id)) lower = remote == null ? 0 : remote.start;
             });
-            int result = FrameSignals.run(() -> Player.play(id,output,source.descriptor(),mode,from,remote,frozen));
+            Runnable firstFrame = () -> source.started(timer,() -> lost(source));
+            int result = FrameSignals.run(() -> Player.play(id,output,source.descriptor(),mode,from,remote,frozen,firstFrame));
             ui.post(() -> finish(id,result));
         } catch (IOException | GeneralSecurityException | RuntimeException error) {
             ui.post(() -> finish(id,1));
@@ -103,8 +101,16 @@ final class Playback implements SurfaceHolder.Callback {
 
     private void finish(int id,int outcome) {
         if (outcome == INTERRUPTED_STREAM && retryStream(id)) return;
-        if (!life.complete(id)) return;
-        cancel();
+        if (life.complete(id)) end(outcome);
+    }
+
+    private void lost(MovieFile source) {
+        ui.post(() -> {
+            if (source == selected && life.endSelection()) end(1);
+        });
+    }
+
+    private void end(int outcome) {
         release();
         if (outcome == 0) player.finish();
         else player.show(outcome == 2 ? R.string.unsupported : R.string.playback_failed);
@@ -127,8 +133,9 @@ final class Playback implements SurfaceHolder.Callback {
     private void release() {
         MovieFile source = selected;
         selected = null;
+        if (source != null) source.cancelSignals();
+        cancel();
         if (source == null) return;
-        source.cancelSignals();
         media.release(source::close,source::notification,ui::post,() -> {
             if (selected == null && !player.isFinishing() && !player.isDestroyed())
                 player.show(R.string.playback_failed);
@@ -166,7 +173,6 @@ final class Playback implements SurfaceHolder.Callback {
 
     void close() {
         life.visible(false);
-        cancel();
         release();
         media.close();
         timer.shutdownNow();
@@ -197,13 +203,8 @@ final class Playback implements SurfaceHolder.Callback {
     }
 
     private void refresh() {
-        MovieFile source = selected;
-        if (!life.running() || source == null) return;
+        if (!life.running() || selected == null) return;
         Buffering.State state = playbackState();
-        if (state != Buffering.State.STARTING) {
-            int active = key;
-            source.started(timer,() -> ui.post(() -> finish(active,1)));
-        }
         updateLoader(state);
         callbacks().overlay().update(requested >= 0 ? requested : Player.position(),Player.duration(),paused);
         ui.postDelayed(callbacks().tick(),250);

@@ -21,7 +21,9 @@ final class MovieFile implements Closeable {
     private @Nullable ParcelFileDescriptor fd;
     private @Nullable SourceSpec remote;
     private @Nullable ScheduledFuture<?> lease;
-    private @Nullable RemoteRequest signals;
+    private @Nullable RemoteRequest heartbeat;
+    private @Nullable RemoteRequest verification;
+    private @Nullable RemoteRequest announcement;
     private boolean released;
 
     MovieFile(Uri uri) {
@@ -42,7 +44,7 @@ final class MovieFile implements Closeable {
             throws IOException, GeneralSecurityException {
         if (launch != null && remote == null) {
             if (proof == null) throw new SecurityException();
-            SourceSpec source = SourceSpec.resolve(launch,proof,context.getCacheDir(),request,receipt::remaining);
+            SourceSpec source = SourceSpec.resolve(launch,proof,context.getCacheDir(),request,receipt);
             remote = source;
             keepAlive(source,timer,request.independent(),lost);
         }
@@ -55,28 +57,36 @@ final class MovieFile implements Closeable {
 
     synchronized void started(ScheduledExecutorService executor,Runnable lost) {
         SourceSpec source = remote;
-        RemoteRequest request = signals;
-        if (source != null && request != null) receipt.start(executor,() -> source.started(request),lost);
+        RemoteRequest request = verification;
+        RemoteRequest start = announcement;
+        if (source != null && request != null && start != null)
+            receipt.start(executor,() -> source.checkSender(request,receipt),() -> source.started(start,receipt),lost);
     }
 
     private synchronized void keepAlive(SourceSpec source,ScheduledExecutorService timer,
                                         RemoteRequest request,Runnable lost) {
         if (released) return;
-        signals = request;
+        heartbeat = request;
+        verification = request.independent();
+        announcement = request.independent();
         lease = timer.scheduleWithFixedDelay(() -> {
             try {
-                source.heartbeat(request);
+                source.heartbeat(request,receipt);
             } catch (IOException | GeneralSecurityException error) {
                 lost.run();
             }
-        },20,20,TimeUnit.SECONDS);
+        },SourceSpec.HEARTBEAT_MS,SourceSpec.HEARTBEAT_MS,TimeUnit.MILLISECONDS);
     }
 
     synchronized void cancelSignals() {
         released = true;
         receipt.close();
-        if (signals != null) signals.cancel();
-        signals = null;
+        if (announcement != null) announcement.cancel();
+        announcement = null;
+        if (verification != null) verification.cancel();
+        verification = null;
+        if (heartbeat != null) heartbeat.cancel();
+        heartbeat = null;
         if (lease != null) lease.cancel(true);
         lease = null;
     }

@@ -37,8 +37,48 @@ public final class ExchangeTest {
     static byte[] read(String data, int expected) throws IOException {
         return Exchange.response(new ByteArrayInputStream(data.getBytes(StandardCharsets.US_ASCII)), expected);
     }
+    private static boolean playback(String fields) throws IOException {
+        String text = "HTTP/1.1 204 No Content\r\n" + fields + "\r\n";
+        return Exchange.parse(new ByteArrayInputStream(text.getBytes(StandardCharsets.US_ASCII)),204).opened();
+    }
+
+    private static void playbackState() throws IOException {
+        String started = "Flow-Playback: started\r\n";
+        String pending = "flow-playback: pending\r\n";
+        if (!playback(started) || playback(pending)) throw new AssertionError("incorrect state");
+        for (String invalid : new String[]{"",started+pending,pending+started,started+started,
+                "Flow-Playback: invalid\r\n","Flow-Playback: started, pending\r\n",
+                started+"Flow-Playback : pending\r\n"}) {
+            try {
+                playback(invalid);
+                throw new AssertionError("unverified playback");
+            } catch (ProtocolException expected) {}
+        }
+    }
+
+    private static long startup(String fields) throws IOException {
+        String text = "HTTP/1.1 200 OK\r\nContent-Length: 1\r\n" + fields + "\r\nx";
+        return Exchange.parse(new ByteArrayInputStream(text.getBytes(StandardCharsets.US_ASCII)),200).startupMillis();
+    }
+
+    private static void startupBudget() throws IOException {
+        String issued = "Flow-Startup-Ms: 45000\r\n";
+        if (startup(issued) != 45000 || startup("flow-startup-ms: 1\r\n") != 1)
+            throw new AssertionError("incorrect budget");
+        for (String invalid : new String[]{"",issued+issued,issued+"flow-startup-ms: 1\r\n",
+                "Flow-Startup-Ms: 0\r\n","Flow-Startup-Ms: -2\r\n","Flow-Startup-Ms: 45001\r\n",
+                "Flow-Startup-Ms: 1.5\r\n","Flow-Startup-Ms: 999999999999\r\n"}) {
+            try {
+                startup(invalid);
+                throw new AssertionError("invalid budget");
+            } catch (ProtocolException expected) {}
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         retrySignals();
+        playbackState();
+        startupBudget();
         try {
             read("",204);
             throw new AssertionError("missing response accepted");
