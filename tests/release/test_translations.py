@@ -33,6 +33,8 @@ class Translations(unittest.TestCase):
             for bundle in bundles:
                 strings = plist((bundle/"Localizable.strings").read_bytes())
                 source = localize.read_catalog(ROOT/"locales"/(bundle.stem+".json"))
+                self.assertNotIn("sender_response",strings)
+                self.assertTrue(source.pop("sender_response"))
                 expected = {k:v.replace("%1$s","%1$@") for k,v in source.items() if isinstance(v,str)}
                 self.assertEqual(strings, expected)
                 forms = plist((bundle/"Localizable.stringsdict").read_bytes())
@@ -45,8 +47,15 @@ class Translations(unittest.TestCase):
         effective = {localize.resolve(item.strip("'")) for item in locales.split()[1:]}
         self.assertEqual(effective,TAGS)
         table = subprocess.check_output(["aapt2","dump","resources",OUT/"FlowTV.apk"],text=True)
+        sender = table.split(" string/sender_response\n")
+        self.assertEqual(len(sender),2)
+        entries = sender[1].split("\n    resource ",1)[0].splitlines()
+        messages: list[str] = []
         for tag in TAGS:
             rows = localize.read_catalog(ROOT/"locales"/(tag+".json"))
+            locale = {"en":"","zh-Hans":"b+zh+Hans","id":"in"}.get(tag,tag)
+            message = validation.text(rows["sender_response"])
+            messages.append(f'({locale}) "{message}"')
             xml = OUT/"android/res"/localize.ANDROID.get(tag,"values-"+tag)/"strings.xml"
             data = ET.parse(xml)
             keys = {elem.get("name") for elem in data.getroot()}
@@ -56,6 +65,10 @@ class Translations(unittest.TestCase):
                     self.assertEqual(data.findtext(f"string[@name='{key}']"),localize.android_text(value))
                     self.assertIn("string/"+key,table)
             self.assertIn(rows["finder_play_on_tv"],table)
+        packaged: list[str] = [row.strip() for row in entries]
+        packaged.sort()
+        messages.sort()
+        self.assertEqual(packaged,messages)
 
 
 if __name__ == "__main__":

@@ -35,6 +35,7 @@
   "ready": "Select a video in Finder and choose “Play on TV”.",
   "no_tv": "No TV found. Check that the TV is on and connected to the same network.",
   "link_invalid": "This request is invalid or has expired.",
+  "sender_response": "The Mac sent invalid playback details. Check for a Flow TV update on your Mac.",
   "playback_failed": "Playback stopped. Check the connection and try again.",
   "unsupported": "This video format is unsupported.",
   "idle": "Choose a video on your Mac to start playback.",

@@ -18,6 +18,7 @@ import java.util.concurrent.ScheduledThreadPoolExecutor;
 
 final class Playback implements SurfaceHolder.Callback {
     private static final int INTERRUPTED_STREAM = 3;
+    private static final int INVALID_STARTUP_REPLY = 4;
     private final Player player;
     private record Callbacks(Runnable tick, Runnable hide, Runnable seek, Overlay overlay) {}
     private @MonotonicNonNull Callbacks callbacks;
@@ -94,6 +95,8 @@ final class Playback implements SurfaceHolder.Callback {
             Runnable firstFrame = () -> source.started(timer,() -> lost(source));
             int result = FrameSignals.run(() -> Player.play(id,output,source.descriptor(),mode,from,remote,frozen,firstFrame));
             ui.post(() -> finish(id,result));
+        } catch (Exchange.InvalidStartupReply rejected) {
+            ui.post(() -> finish(id,INVALID_STARTUP_REPLY));
         } catch (IOException | GeneralSecurityException | RuntimeException error) {
             ui.post(() -> finish(id,1));
         }
@@ -113,6 +116,7 @@ final class Playback implements SurfaceHolder.Callback {
     private void end(int outcome) {
         release();
         if (outcome == 0) player.finish();
+        else if (outcome == INVALID_STARTUP_REPLY) player.show(R.string.sender_response);
         else player.show(outcome == 2 ? R.string.unsupported : R.string.playback_failed);
     }
 

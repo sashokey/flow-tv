@@ -65,13 +65,20 @@ public final class ExchangeTest {
         String issued = "Flow-Startup-Ms: 45000\r\n";
         if (startup(issued) != 45000 || startup("flow-startup-ms: 1\r\n") != 1)
             throw new AssertionError("incorrect budget");
-        for (String invalid : new String[]{"",issued+issued,issued+"flow-startup-ms: 1\r\n",
-                "Flow-Startup-Ms: 0\r\n","Flow-Startup-Ms: -2\r\n","Flow-Startup-Ms: 45001\r\n",
-                "Flow-Startup-Ms: 1.5\r\n","Flow-Startup-Ms: 999999999999\r\n"}) {
+        for (String invalid : new String[]{issued+issued,issued+"flow-startup-ms: 1\r\n"}) {
             try {
                 startup(invalid);
                 throw new AssertionError("invalid budget");
             } catch (ProtocolException expected) {}
+        }
+        for (String field : new String[]{"","Flow-Startup-Ms: 0\r\n","Flow-Startup-Ms: -2\r\n",
+                "Flow-Startup-Ms: 45001\r\n","Flow-Startup-Ms: 1.5\r\n","Flow-Startup-Ms: 999999999999\r\n"}) {
+            try {
+                startup(field);
+                throw new AssertionError("unverified startup details");
+            } catch (Exchange.InvalidStartupReply rejected) {
+                if (Exchange.transientFailure(rejected)) throw new AssertionError("permanent reply retried");
+            }
         }
     }
 

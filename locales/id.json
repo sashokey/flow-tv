@@ -34,6 +34,7 @@
   "ready": "Pilih video di Finder, lalu pilih “Putar di TV”.",
   "no_tv": "TV tidak ditemukan. Pastikan TV menyala dan terhubung ke jaringan yang sama.",
   "link_invalid": "Permintaan ini tidak valid atau telah kedaluwarsa.",
+  "sender_response": "Mac mengirim data pemutaran yang tidak valid. Periksa pembaruan Flow TV di Mac.",
   "playback_failed": "Pemutaran berhenti. Periksa koneksi dan coba lagi.",
   "unsupported": "Format video ini tidak didukung.",
   "idle": "Pilih video di Mac untuk memulai pemutaran.",

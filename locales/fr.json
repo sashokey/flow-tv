@@ -35,6 +35,7 @@
   "ready": "Dans le Finder, sélectionnez une vidéo et choisissez « Lire sur le téléviseur ».",
   "no_tv": "Aucun téléviseur trouvé. Vérifiez qu’il est allumé et connecté au même réseau.",
   "link_invalid": "La demande est incorrecte ou a expiré.",
+  "sender_response": "Les données de lecture envoyées par le Mac sont invalides. Vérifiez si une mise à jour de Flow TV est disponible sur le Mac.",
   "playback_failed": "Lecture interrompue. Vérifiez la connexion et réessayez.",
   "unsupported": "Ce format vidéo n’est pas pris en charge.",
   "idle": "Choisissez une vidéo sur votre Mac pour commencer la lecture.",

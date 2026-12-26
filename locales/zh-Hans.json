@@ -34,6 +34,7 @@
   "ready": "在访达中选择视频，然后选取“在电视上播放”。",
   "no_tv": "找不到电视。请确保电视已开启并连接到同一网络。",
   "link_invalid": "此请求无效或已过期。",
+  "sender_response": "Mac 发来的播放信息无效。请在 Mac 上检查 Flow TV 是否有更新。",
   "playback_failed": "播放已停止。请检查网络连接并重试。",
   "unsupported": "不支持此视频格式。",
   "idle": "请在 Mac 上选择视频开始播放。",

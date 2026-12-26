@@ -122,6 +122,10 @@ def read_catalog(path: Path) -> Catalog:
             for key, value in values.items()}
 
 
+def apple_catalog(catalog: Catalog) -> Catalog:
+    return {key: value for key, value in catalog.items() if key != "sender_response"}
+
+
 def generate(out: Path) -> None:
     catalogs = {p.stem: read_catalog(p) for p in (ROOT / "locales").glob("*.json")}
     validate(catalogs)
@@ -131,8 +135,8 @@ def generate(out: Path) -> None:
     for tag, catalog in catalogs.items():
         android(out, tag, catalog)
         for target in ["app", "action"]:
-            apple(out, tag, catalog, target)
-    names = [f'    {key.title().replace("_", "")} Key = "{key}"' for key in catalogs["en"]]
+            apple(out, tag, apple_catalog(catalog), target)
+    names = [f'    {key.title().replace("_", "")} Key = "{key}"' for key in apple_catalog(catalogs["en"])]
     (out / "mac/keys.go").write_text("package platform\n\nconst (\n" + "\n".join(names) + "\n)\n")
 
 

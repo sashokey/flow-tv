@@ -35,6 +35,10 @@ final class Exchange implements Closeable {
         T send() throws IOException, GeneralSecurityException;
     }
 
+    static final class InvalidStartupReply extends ProtocolException {
+        private static final long serialVersionUID = 1L;
+    }
+
     record Reply(byte[] data,@Nullable String playback,@Nullable String startup) {
         boolean opened() throws ProtocolException {
             if ("started".equals(playback)) return true;
@@ -42,9 +46,9 @@ final class Exchange implements Closeable {
             throw new ProtocolException();
         }
         long startupMillis() throws ProtocolException {
-            if (startup == null || !startup.matches("[1-9][0-9]{0,4}")) throw new ProtocolException();
+            if (startup == null || !startup.matches("[1-9][0-9]{0,4}")) throw new InvalidStartupReply();
             long millis = Long.parseLong(startup);
-            if (millis > STARTUP_MS) throw new ProtocolException();
+            if (millis > STARTUP_MS) throw new InvalidStartupReply();
             return millis;
         }
     }

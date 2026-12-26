@@ -35,6 +35,7 @@
   "ready": "Selecione um vídeo no Finder e escolha “Reproduzir na TV”.",
   "no_tv": "Nenhuma TV encontrada. Verifique se a TV está ligada e conectada à mesma rede.",
   "link_invalid": "Esta solicitação é inválida ou expirou.",
+  "sender_response": "O Mac enviou dados de reprodução inválidos. Verifique se há atualizações do Flow TV no Mac.",
   "playback_failed": "A reprodução parou. Verifique a conexão e tente novamente.",
   "unsupported": "Este formato de vídeo não é compatível.",
   "idle": "Escolha um vídeo no Mac para iniciar a reprodução.",

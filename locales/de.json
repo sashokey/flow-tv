@@ -35,6 +35,7 @@
   "ready": "Wähle ein Video im Finder und dann „Auf dem Fernseher abspielen“.",
   "no_tv": "Kein Fernseher gefunden. Prüfe, ob er eingeschaltet und mit demselben Netzwerk verbunden ist.",
   "link_invalid": "Die Anfrage ist ungültig oder abgelaufen.",
+  "sender_response": "Der Mac hat ungültige Wiedergabedaten gesendet. Prüfe, ob es auf dem Mac ein Update für Flow TV gibt.",
   "playback_failed": "Wiedergabe gestoppt. Prüfe die Verbindung und versuche es erneut.",
   "unsupported": "Dieses Videoformat wird nicht unterstützt.",
   "idle": "Wähle zur Wiedergabe ein Video auf dem Mac aus.",
