@@ -91,6 +91,11 @@ final class Exchange implements Closeable {
         open("POST",resource,length,SIGNAL_TIMEOUT);
     }
 
+    void metadata(int length,int failures) throws IOException {
+        int timeout = Math.min(TIMEOUT,SIGNAL_TIMEOUT + 500 * failures);
+        open("POST","metadata",length,timeout);
+    }
+
     private void open(String method, String resource, int length, int timeout) throws IOException {
         URI url = URI.create(launch.base() + resource);
         socket.connect(new InetSocketAddress(url.getHost(), url.getPort()), timeout);

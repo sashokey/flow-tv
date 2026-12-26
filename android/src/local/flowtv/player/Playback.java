@@ -14,9 +14,7 @@ import android.view.WindowManager;
 import android.widget.FrameLayout;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
 
 final class Playback implements SurfaceHolder.Callback {
     private static final int INTERRUPTED_STREAM = 3;
@@ -27,8 +25,8 @@ final class Playback implements SurfaceHolder.Callback {
     private final Buffering buffering = new Buffering();
     private final PlaybackControls controls = new PlaybackControls();
     private final Lifetime life = new Lifetime();
-    private final ExecutorService media = Executors.newSingleThreadExecutor();
-    private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor();
+    private final MediaQueue media = new MediaQueue();
+    private final ScheduledThreadPoolExecutor timer = new ScheduledThreadPoolExecutor(1);
     private final Handler ui = new Handler(Looper.getMainLooper());
     private @Nullable MovieFile selected;
     private @Nullable Surface surface;
@@ -40,6 +38,7 @@ final class Playback implements SurfaceHolder.Callback {
     private int key;
 
     Playback(Player owner, FrameLayout root) {
+        timer.setRemoveOnCancelPolicy(true);
         player = owner;
         SurfaceView video = new SurfaceView(player);
         root.addView(video,new FrameLayout.LayoutParams(-1,-1));
@@ -79,14 +78,15 @@ final class Playback implements SurfaceHolder.Callback {
         boolean frozen = paused;
         WindowMode mode = new WindowMode(player,life,id);
         activeMode = mode;
-        media.execute(() -> decode(source,id,output,mode,from,frozen));
+        media.play(request -> decode(source,id,output,mode,from,frozen,request));
         ui.post(callbacks().tick());
     }
 
-    private void decode(MovieFile source,int id,Surface output,WindowMode mode,long from,boolean frozen) {
+    private void decode(MovieFile source,int id,Surface output,WindowMode mode,long from,boolean frozen,
+                        RemoteRequest request) {
         if (!life.current(id)) return;
         try {
-            source.open(player,timer,() -> ui.post(() -> {
+            source.open(player,timer,request,() -> ui.post(() -> {
                 if (source == selected) finish(key,1);
             }));
             if (!life.current(id)) return;
@@ -128,20 +128,15 @@ final class Playback implements SurfaceHolder.Callback {
         MovieFile source = selected;
         selected = null;
         if (source == null) return;
-        source.cancelStart();
-        media.execute(() -> {
-            try {
-                source.close();
-            } catch (IOException failure) {
-                ui.post(() -> {
-                    if (selected == null && !player.isFinishing() && !player.isDestroyed())
-                        player.show(R.string.playback_failed);
-                });
-            }
+        source.cancelSignals();
+        media.release(source::close,source::notification,ui::post,() -> {
+            if (selected == null && !player.isFinishing() && !player.isDestroyed())
+                player.show(R.string.playback_failed);
         });
     }
 
     private void cancel() {
+        media.cancel();
         if (activeMode != null) {
             activeMode.close();
             activeMode = null;
@@ -173,7 +168,7 @@ final class Playback implements SurfaceHolder.Callback {
         life.visible(false);
         cancel();
         release();
-        media.shutdown();
+        media.close();
         timer.shutdownNow();
     }
 

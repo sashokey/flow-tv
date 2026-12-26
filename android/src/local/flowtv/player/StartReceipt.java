@@ -31,7 +31,7 @@ final class StartReceipt implements AutoCloseable {
         pending = timer.submit(() -> send(timer,signal,lost,250));
     }
 
-    private long remaining() {
+    long remaining() {
         return BUDGET_MS - (elapsed.getAsLong() - accepted);
     }
 

@@ -1,5 +1,6 @@
 package local.flowtv.player;
 
+import java.io.Closeable;
 import java.io.File;
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -9,6 +10,7 @@ import java.security.GeneralSecurityException;
 import java.util.Base64;
 import java.util.StringJoiner;
 import java.util.concurrent.TimeUnit;
+import java.util.function.LongSupplier;
 
 final class SourceSpec implements AutoCloseable {
     private static final String[] TYPES = {"video/x-matroska", "video/mp4", "video/webm",
@@ -81,17 +83,20 @@ final class SourceSpec implements AutoCloseable {
         return new Metadata(data);
     }
 
-    static SourceSpec resolve(LaunchLink link, byte[] proof, File cache) throws GeneralSecurityException, IOException {
+    static SourceSpec resolve(LaunchLink link,byte[] proof,File cache,RemoteRequest request,LongSupplier remaining)
+            throws GeneralSecurityException, IOException {
         if (link.action != LaunchLink.PLAY || proof.length != 32) throw new SecurityException();
-        Response response = Exchange.retry(() -> metadata(link,proof));
+        Response response = request.fetch(remaining,failures -> metadata(link,proof,request,failures));
         return new SourceSpec(link,response.info(),response.certificate(),cache);
     }
 
     private record Response(Metadata info, byte[] certificate) {}
 
-    private static Response metadata(LaunchLink link,byte[] proof) throws GeneralSecurityException,IOException {
+    private static Response metadata(LaunchLink link,byte[] proof,RemoteRequest request,int failures)
+            throws GeneralSecurityException,IOException {
         try (Exchange channel = new Exchange(link)) {
-            channel.post("metadata", proof.length);
+            request.attach(channel);
+            channel.metadata(proof.length,failures);
             channel.send(proof);
             Metadata info = decode(channel.receive(200), link.session);
             return new Response(info,channel.certificate());
@@ -119,34 +124,46 @@ final class SourceSpec implements AutoCloseable {
         }
     }
 
-    void started() throws IOException, GeneralSecurityException {
-        signal("started");
+    void started(RemoteRequest request) throws IOException, GeneralSecurityException {
+        signal(launch,resource + "/started",request);
         lease.confirm(System.nanoTime());
     }
 
-    void heartbeat() throws IOException, GeneralSecurityException {
+    void heartbeat(RemoteRequest request) throws IOException, GeneralSecurityException {
         try {
-            Exchange.retry(() -> signal("heartbeat"));
+            Exchange.retry(() -> signal(launch,resource + "/heartbeat",request));
             lease.confirm(System.nanoTime());
         } catch (IOException error) {
             if (lease.expired(error,System.nanoTime())) throw error;
         }
     }
 
-    private byte[] signal(String event) throws IOException, GeneralSecurityException {
+    private static byte[] signal(LaunchLink launch,String path,RemoteRequest reply)
+            throws IOException, GeneralSecurityException {
         try (Exchange channel = new Exchange(launch)) {
-            channel.post(resource + "/" + event, 0);
+            reply.attach(channel);
+            channel.post(path,0);
             return channel.receive(204);
+        } finally {
+            reply.detach();
+        }
+    }
+
+    Closeable notification(RemoteRequest reply) {
+        LaunchLink sender = launch;
+        String path = resource + "/stop";
+        return () -> stop(sender,path,reply);
+    }
+
+    private static void stop(LaunchLink sender,String path,RemoteRequest reply) throws IOException {
+        try {
+            signal(sender,path,reply);
+        } catch (GeneralSecurityException error) {
+            throw new IOException(error);
         }
     }
 
     @Override public void close() throws IOException {
-        try {
-            signal("stop");
-        } catch (GeneralSecurityException error) {
-            throw new IOException(error);
-        } finally {
-            Files.deleteIfExists(new File(ca).toPath());
-        }
+        Files.deleteIfExists(new File(ca).toPath());
     }
 }
