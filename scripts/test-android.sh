@@ -8,7 +8,7 @@ trap 'rm -rf "$temp"' EXIT
 . scripts/host-env.sh "${out}"
 bash scripts/python-check.sh "${out}"
 bash scripts/test-launch.sh "${out}"
-for test in CadenceTest PlaybackTest SurfaceTest; do
+for test in CadenceTest PlaybackTest SurfaceTest HandoffTest; do
     compile_cpp clang++ "android/tests/${test}.cpp" -o "${temp}/${test}"
     "${temp}/${test}"
     echo "${test} passed"

@@ -50,6 +50,8 @@ class Display {
     EGLSurface offscreen=EGL_NO_SURFACE;
     int owner=0;
     FirstFrame first;
+    SwapTiming swaps;
+    Ns outputPeriod=0;
     static int64_t elapsedMillis(){
         timespec elapsed{};
         if(clock_gettime(CLOCK_BOOTTIME,&elapsed)!=0)return INT64_MAX;
@@ -186,8 +188,13 @@ void main(){color=texture(movie,(tr*vec4(uv,0.,1.)).xy);})");
             check(eglMakeCurrent(d,s,s,ctx),"attach");
             try{
                 draw();
-                if(deadline>0&&presentAt)check(presentAt(d,s,deadline),"presentation_time");
+                if(deadline>0)glFinish();
+                if(deadline>0&&presentAt){
+                    const Ns scheduledTime=swaps.schedule(deadline,now(),outputPeriod);
+                    check(presentAt(d,s,scheduledTime),"presentation_time");
+                }
                 first.submit(elapsedMillis,[&]{check(eglSwapBuffers(d,s),"swap");});
+                if(deadline>0&&presentAt)swaps.complete(now());
             }catch(...){
                 eglMakeCurrent(d,offscreen,offscreen,ctx);
                 throw;
@@ -205,6 +212,10 @@ void main(){color=texture(movie,(tr*vec4(uv,0.,1.)).xy);})");
         glViewport((screen.w-w)/2,(screen.h-h)/2,w,h);
     }
 public:
+    Ns postponement()const{return swaps.postponement();}
+    void refresh(Ns interval){outputPeriod=interval;}
+    Ns presentation(Ns fallback)const{return scheduled()?swaps.deadline():fallback;}
+    bool scheduled()const{return presentAt!=nullptr;}
     bool hasPresented()const{return first.shown();}
     bool canStart()const{return first.allowed(elapsedMillis);}
     void checkStartup()const{first.check(elapsedMillis);}
@@ -270,6 +281,7 @@ public:
         check(!env->ExceptionCheck(),"listener");
     }
     void reset(){
+        swaps.reset();
         previousSlot=nullptr;
         turn=0;
         for(auto& shared:transfer){

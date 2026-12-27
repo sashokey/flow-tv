@@ -1,5 +1,7 @@
 #pragma once
 #include <algorithm>
+#include <array>
+#include <deque>
 #include <cstdint>
 #include <cstdlib>
 #include <stdexcept>
@@ -41,9 +43,16 @@ class Timeline {
     int64_t lower, upper, length=0, cursor=0, target=0, last=-1;
     uint64_t epoch=1;
     bool frozen=false;
+    struct Scheduled {
+        int64_t pts, due;
+    };
+    std::deque<Scheduled> output;
     bool trackingOutput=false;
     bool resumeFromOutput=false;
     int64_t periodUs=0;
+    std::array<int64_t,4> recent{-1,-1,-1,-1};
+    unsigned consecutive=0;
+    uint64_t opening=0;
     std::optional<int64_t> requested;
     std::optional<int64_t> lateFrame;
 
@@ -64,7 +73,10 @@ public:
         constexpr int64_t endToleranceUs=3000000;
         return limit()>0 && limit()-cursor>endToleranceUs;
     }
-    int64_t position() const { return cursor; }
+    int64_t position()const{
+        if(!trackingOutput&&(periodUs>0||!output.empty()))return target;
+        return cursor;
+    }
     uint64_t generation() const {return epoch;}
     bool paused() const {return frozen;}
     bool waiting() const {return state==State::Requested||state==State::Seeking;}
@@ -73,7 +85,10 @@ public:
         int64_t high=limit();
         return std::max(lower,high?std::min(high-100000,value):value);
     }
-    void cadence(int64_t nanoseconds){periodUs=nanoseconds/1000;}
+    void cadence(int64_t nanoseconds){
+        periodUs=nanoseconds/1000;
+        if(!target)opening=epoch;
+    }
     void request(int64_t targetUs){requested=targetUs;}
     std::optional<int64_t> takeRequest(bool loaded){
         if(!loaded || (state!=State::Running && !(state==State::Restarted && lateFrame)))return {};
@@ -89,6 +104,18 @@ public:
         trackingOutput=true;
         cursor=pts;
     }
+    void submit(int64_t pts,int64_t due){
+        if(!contains(pts))throw std::runtime_error("output_time");
+        output.push_back({pts,due});
+    }
+    void advance(int64_t now){
+        while(!output.empty()&&output.front().due<=now){
+            presented(output.front().pts);
+            output.pop_front();
+        }
+    }
+    bool shown()const{return trackingOutput;}
+    bool pendingOutput()const{return !output.empty();}
     void setPaused(bool value){
         if(value==frozen)return;
         if(value)resumeFromOutput=trackingOutput;
@@ -97,6 +124,7 @@ public:
     }
     void replace(int64_t value){
         ++epoch;
+        output.clear();
         trackingOutput=false;
         resumeFromOutput=false;
         target=cursor=clamp(value);
@@ -117,6 +145,27 @@ public:
         last=pts;
         state=State::Running;
         return true;
+    }
+    std::optional<int64_t> decoded(uint64_t batch,int64_t pts){
+        if(!contains(pts))return {};
+        int64_t position=pts;
+        const bool shifted=epoch==opening&&recent.back()!=last;
+        const bool collision=shifted&&std::abs(pts-last)<=1000;
+        if(pts<=last||collision){
+            if(epoch!=opening||(trackingOutput&&!shifted)||frozen||periodUs<=0||consecutive<2||
+                    (!shifted&&last-pts<periodUs/4)||last-pts>2*periodUs||last>INT64_MAX-periodUs||
+                    std::find(recent.begin(),recent.end(),pts)!=recent.end())return {};
+            position=last+(collision?periodUs/2:periodUs);
+        }
+        const int64_t prior=last;
+        if(!accept(batch,position))return {};
+        if(epoch==opening){
+            consecutive=prior>=0&&std::abs(position-prior-periodUs)<=1000?consecutive+1:0;
+            std::shift_left(recent.begin(),recent.end(),1);
+            recent.back()=pts;
+            if(trackingOutput&&position==pts)opening=0;
+        }
+        return position;
     }
     bool close(){
         if(state==State::Closed)return false;

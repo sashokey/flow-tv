@@ -146,18 +146,19 @@ def write_changes(out: Path, notices: Path, relink: Path) -> None:
 
 def decoder_materials(out: Path, notices: Path, relink: Path) -> None:
     decoder.verify(out)
-    original = decoder.SOURCE + decoder.NAME
-    check(out / original, LOCK["materials"][original])
-    path = "libavcodec/" + decoder.NAME
-    entry = dict(path=path, operation="modified", revision=LOCK["archives"]["ffmpeg"]["revision"],
-                 before=LOCK["materials"][original], after=LOCK["patchOutputs"][decoder.OUTPUT],
-                 by=text(record(read_json((ROOT / "locales/en.json").read_bytes()))["app_name"]))
-    description = json.dumps(entry, sort_keys=True)
-    (notices / "ffmpeg/CHANGES").write_text(description + "\n")
-    target = relink / "modified/ffmpeg" / path
-    target.parent.mkdir(parents=True)
-    target.write_bytes(f"#define FLOWTV_SOURCE {json.dumps(description)}\n".encode() +
-                       (out / decoder.OUTPUT).read_bytes())
+    changes: list[dict[str, str]] = []
+    for path, _ in decoder.EDITS:
+        original = decoder.SOURCE + path
+        output = decoder.OUTPUT + Path(path).name
+        entry = dict(path=path, operation="modified", revision=LOCK["archives"]["ffmpeg"]["revision"],
+                     before=LOCK["materials"][original], after=LOCK["patchOutputs"][output],
+                     by=text(record(read_json((ROOT / "locales/en.json").read_bytes()))["app_name"]))
+        changes.append(entry)
+        target = relink / "modified/ffmpeg" / path
+        target.parent.mkdir(parents=True)
+        marker = json.dumps(json.dumps(entry, sort_keys=True))
+        target.write_bytes(f"#define FLOWTV_SOURCE {marker}\n".encode() + (out / output).read_bytes())
+    (notices / "ffmpeg/CHANGES").write_text(json.dumps(changes, indent=2) + "\n")
 
 
 def prepare(out: Path) -> None:

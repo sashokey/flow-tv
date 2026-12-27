@@ -4,26 +4,37 @@ import sys
 
 from inputs import LOCK, ROOT, check
 
-SOURCE = "src/ffmpeg/libavcodec/"
-NAME = "mediacodecdec_common.c"
-OUTPUT = "native/ffmpeg/flow/" + NAME
-PATCH = "scripts/decoder.sed"
+EDITS = (
+    ("libavcodec/mediacodecdec_common.c", "scripts/decoder.sed"),
+    ("libavformat/seek.c", "scripts/index.sed"),
+)
+SOURCE = "src/ffmpeg/"
+OUTPUT = "native/ffmpeg/flow/"
 
 
 def verify(out: Path) -> None:
-    check(out / OUTPUT, LOCK["patchOutputs"][OUTPUT])
+    for source, patch in EDITS:
+        check(ROOT / patch, LOCK["patchTools"][patch])
+        original = SOURCE + source
+        check(out / original, LOCK["materials"][original])
+        target = OUTPUT + Path(source).name
+        check(out / target, LOCK["patchOutputs"][target])
 
 
 def prepare(out: Path) -> None:
-    for name in (PATCH, "scripts/decoder.py"):
-        check(ROOT / name, LOCK["patchTools"][name])
-    for name in (NAME, "mediacodec.c"):
-        check(out / SOURCE / name, LOCK["materials"][SOURCE + name])
-    target = out / OUTPUT
-    target.parent.mkdir()
-    with target.open("xb") as stream:
-        subprocess.run(["/usr/bin/sed", "-E", "-f", ROOT / PATCH, out / SOURCE / NAME],
-                       env={"LC_ALL": "C"}, stdout=stream, check=True)
+    check(ROOT / "scripts/decoder.py", LOCK["patchTools"]["scripts/decoder.py"])
+    release = SOURCE + "libavcodec/mediacodec.c"
+    check(out / release, LOCK["materials"][release])
+    for source, patch in EDITS:
+        check(ROOT / patch, LOCK["patchTools"][patch])
+        original = SOURCE + source
+        check(out / original, LOCK["materials"][original])
+    folder = out / OUTPUT
+    folder.mkdir()
+    for source, patch in EDITS:
+        with (folder / Path(source).name).open("xb") as stream:
+            subprocess.run(["/usr/bin/sed", "-E", "-f", ROOT / patch, out / SOURCE / source],
+                           env={"LC_ALL": "C"}, stdout=stream, check=True)
     verify(out)
 
 

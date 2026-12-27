@@ -49,3 +49,30 @@ inline Ns stamp(int64_t index,Rate r){
     int64_t ticks=index*r.d;
     return (ticks/r.n)*1000000000LL+((ticks%r.n)*1000000000LL+r.n/2)/r.n;
 }
+
+class SwapTiming {
+    Ns requested=0;
+    Ns delay=0;
+    Ns completed=0;
+public:
+    void reset(){requested=delay=completed=0;}
+    void complete(Ns time){completed=time;}
+    Ns postponement()const{return delay;}
+    Ns deadline()const{return requested+delay;}
+    Ns schedule(Ns targetTime,Ns ready,Ns period){
+        if(targetTime<=0||period<=0||targetTime>INT64_MAX-period){
+            reset();
+            return targetTime;
+        }
+        if(targetTime<=requested)reset();
+        const Ns spare=std::max<Ns>(0,targetTime-requested-period);
+        const auto shortfall=[period](Ns margin){
+            return period-std::clamp<Ns>(margin,0,period);
+        };
+        const Ns previous=completed?std::max(delay,shortfall(requested-completed)):delay;
+        delay=std::max(previous-spare,shortfall(targetTime-ready));
+        requested=targetTime;
+        completed=0;
+        return deadline();
+    }
+};

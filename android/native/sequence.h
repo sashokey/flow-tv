@@ -47,6 +47,7 @@ using PendingMotion=std::weak_ptr<Pair>;
 template<class Worker> class Sequence {
     Rate src;
     Worker& engine;
+    const Ns advance;
     std::deque<Job> pairs;
     int index=0;
     Image previous,older;
@@ -58,6 +59,28 @@ template<class Worker> class Sequence {
     bool finished=false;
     bool firstShown=false;
     int64_t visiblePosition=0;
+    Ns submitted=0;
+    Ns correction=0;
+    Ns refreshPeriod=0;
+    Ns anchorTime=0;
+    Ns anchorEstimate=0;
+    bool anchored=false;
+
+    void shift(Ns interval){
+        if(clock)clock+=interval;
+        for(auto& job:pairs)job->due+=interval;
+    }
+    void alignNext(){
+        if(!correction||pairs.empty())return;
+        constexpr Ns maximumStep=500000;
+        const auto& pair=*pairs.front();
+        const Ns due=pair.due+(midpoint?pair.halfSpan:0);
+        const Ns spare=std::clamp<Ns>(due-submitted-refreshPeriod,0,maximumStep);
+        const Ns step=std::clamp(correction,-spare,maximumStep);
+        if(!step)return;
+        shift(step);
+        correction-=step;
+    }
 
     Ns mediaOffset(int64_t pts)const{
         constexpr Ns microsecond=1000;
@@ -86,12 +109,40 @@ template<class Worker> class Sequence {
         deferred.reset();
     }
 public:
-    Sequence(Rate fps,Worker& worker):src(fps),engine(worker){}
+    Sequence(Rate fps,Worker& worker,Ns early=0):src(fps),engine(worker),advance(early){}
+    Ns deadline()const{return submitted;}
     int64_t visible()const{return visiblePosition;}
     size_t backlog() const {return pairs.size();}
+    bool awaitingAnchor()const{
+        return advance&&clock&&firstPts>0&&!submitted&&!firstShown&&!anchored;
+    }
     void resume(Ns elapsed){
-        if(clock)clock+=elapsed;
-        for(auto& job:pairs)job->due+=elapsed;
+        anchorTime=0;
+        correction=0;
+        shift(elapsed);
+    }
+    void synchronize(double audio,Ns sampled,Ns refresh){
+        correction=0;
+        if(!advance||!std::isfinite(audio)||audio<=0||refresh<=0)return;
+        const double lead=double(submitted?visiblePosition:firstPts)/1e6-audio;
+        if(std::abs(lead)>0.5)return;
+        const Ns expected=sampled+std::llround(lead*1e9)-refresh/2;
+        if(awaitingAnchor()){
+            if(anchorTime&&sampled-anchorTime>=15000000&&sampled-anchorTime<=100000000&&
+                    std::abs(expected-anchorEstimate)<=8000000&&expected>sampled+submissionLead+advance&&
+                    std::abs(expected-clock)<=250000000){
+                shift(expected-clock);
+                anchored=true;
+            }
+            anchorTime=sampled;
+            anchorEstimate=expected;
+            return;
+        }
+        if(!submitted)return;
+        const Ns error=expected-submitted;
+        if(std::abs(error)<2000000||std::abs(error)>150000000)return;
+        refreshPeriod=refresh;
+        correction=error;
     }
     template<class Display> void preview(Display& view,const Image& first){
         if(previous||finished||firstShown)throw std::logic_error("preview");
@@ -136,18 +187,21 @@ public:
         tail->due=index ? clock+previousOffset : arrival+submissionLead;
         pairs.push_back(tail);
     }
-    Ns next() const {
+    Ns next(bool priming=false) const {
         if(pairs.empty())return INT64_MAX;
         auto& pair=*pairs.front();
-        return pair.due+(midpoint?pair.halfSpan:0)-submissionLead;
+        return pair.due+(midpoint?pair.halfSpan:0)-submissionLead-advance-(priming?advance:0);
     }
-    template<class Display> bool show(Display& view,Ns time){
-        if(pairs.empty()||time<next())return false;
+    template<class Display> bool show(Display& view,Ns time,Ns postponement=0,bool priming=false){
+        if(pairs.empty()||time<next(priming))return false;
         auto& pair=*pairs.front();
         if(midpoint){
-            const bool superseded=pairs.size()>1&&time>=pairs[1]->due-submissionLead;
-            if(!superseded&&!pair.ready.load())return false;
-            if(superseded||(pair.result!=1&&pair.result!=2)||!pair.warp.usable()){
+            const Ns scheduledTime=time-std::clamp<Ns>(postponement,0,advance/2);
+            const bool nextDue=pairs.size()>1&&scheduledTime>=pairs[1]->due-submissionLead;
+            const bool ready=pair.ready.load();
+            if(!ready&&!nextDue)return false;
+            const bool expired=nextDue&&(!advance||scheduledTime>=pair.due+pair.halfSpan);
+            if(!ready||expired||(pair.result!=1&&pair.result!=2)||!pair.warp.usable()){
                 midpoint=false;
                 pairs.pop_front();
                 return false;
@@ -158,8 +212,10 @@ public:
             view.video(pair.source[0],pair.due);
             visiblePosition=pair.source[0]->pts;
         }
+        submitted=pair.due+(midpoint?pair.halfSpan:0);
         midpoint=!midpoint && bool(pair.source[1]);
         if(!midpoint)pairs.pop_front();
+        alignNext();
         return true;
     }
 };

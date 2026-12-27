@@ -133,12 +133,15 @@ class Transform(unittest.TestCase):
         updated = {key for key in before.keys() | after.keys() if before.get(key) != after.get(key)}
         expected = {REL / name for name in ["lib.rs","reference.rs","gles.rs"]}
         expected.add(Path("crates/svpflow1/src/analyse/metric.rs"))
+        expected.add(Path("crates/svpflow-capi/src/host.rs"))
         self.assertEqual(updated, expected)
         self.assertNotEqual(self.run_transform(self.dest/"engine",self.dest.parent/"again").returncode,0)
         self.assertNotEqual(self.run_transform(STOCK,self.dest).returncode,0)
         hashes = parse_lock((ROOT/"dependencies.lock").read_bytes())["generated"]
         for name,value in hashes.items():
             module = Path("crates/svpflow1/src/analyse") if name == "metric.rs" else REL
+            if name == "host.rs":
+                module = Path("crates/svpflow-capi/src")
             path = self.dest/"flow_shader.h" if name=="flow_shader.h" else self.dest/"engine"/module/name
             self.assertEqual(digest(path),value,name)
 
@@ -189,14 +192,23 @@ class Transform(unittest.TestCase):
     def test_modified_libraries_and_decoder_source(self) -> None:
         names = {"libmpv.so", "libopen_svpflow.so", "libsvpflow1_vs.so", "libsvpflow2_vs.so"}
         equal = {name for name in names if digest(OUT/"stock"/name) == digest(OUT/"dist"/name)}
-        expected = {"libopen_svpflow.so"}
-        self.assertEqual(equal,expected)
+        self.assertFalse(equal)
+        capi = OUT / "rust-gles/armv7-linux-androideabi/release/libopen_svpflow.so"
+        self.assertEqual(digest(OUT / "dist/libopen_svpflow.so"), digest(capi))
         engine = "libsvpflow1_vs.so"
         patched = OUT/"rust-gles/armv7-linux-androideabi/release"/engine
         self.assertEqual(digest(OUT/"dist"/engine),digest(patched))
         marker = OUT / "notices/ffmpeg/CHANGES"
         changed = OUT / "relink/modified/ffmpeg/libavcodec/mediacodecdec_common.c"
-        record_data = record(read_json(marker.read_bytes()))
+        entries = array(read_json(marker.read_bytes()))
+        self.assertEqual(len(entries), 2)
+        index = record(entries[1])
+        file = OUT / "relink/modified/ffmpeg/libavformat/seek.c"
+        generated = OUT / "native/ffmpeg/flow/seek.c"
+        self.assertEqual(index["before"], digest(OUT / "src/ffmpeg/libavformat/seek.c"))
+        self.assertEqual(index["after"], digest(generated))
+        self.assertEqual(file.read_bytes().split(b"\n", 1)[1], generated.read_bytes())
+        record_data = record(entries[0])
         self.assertEqual(record_data["after"],digest(OUT / "native/ffmpeg/flow" / changed.name))
         self.assertEqual(record_data["before"],digest(OUT / "src/ffmpeg/libavcodec" / changed.name))
         self.assertEqual(changed.read_bytes().split(b"\n",1)[1],

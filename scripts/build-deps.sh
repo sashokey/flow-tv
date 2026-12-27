@@ -99,4 +99,10 @@ link_mpv "${out}/stock"
 python3 -B -Werror "${root}/scripts/decoder.py" "${out}"
 python3 -B -Werror "${root}/scripts/decoder.py" "${out}" verify
 make -C "${build}/ffmpeg" ECFLAGS="-I${src}/ffmpeg/libavcodec" flow/mediacodecdec_common.o
-link_mpv "${out}/dist" "${build}/ffmpeg/flow/mediacodecdec_common.o"
+python3 -B -Werror "${root}/scripts/decoder.py" "${out}" verify
+make -C "${build}/ffmpeg" ECFLAGS="-DHAVE_AV_CONFIG_H -I${src}/ffmpeg/libavformat" flow/seek.o
+. "${root}/scripts/native-warnings.sh"
+compile_cpp "${target}-clang++" -O3 -mfpu=neon -fPIC -ffile-prefix-map="${root}"=. -isystem "${prefix}/include" \
+    -c "${root}/android/native/handoff.cpp" -o "${build}/handoff.o"
+link_mpv "${out}/dist" "${build}/ffmpeg/flow/mediacodecdec_common.o" "${build}/ffmpeg/flow/seek.o" \
+    "${build}/handoff.o" -Wl,--wrap=av_mediacodec_release_buffer

@@ -1,6 +1,7 @@
 #include "display.h"
 #include "movie.h"
 #include "flow.h"
+#include "handoff.h"
 #include <chrono>
 #include <optional>
 
@@ -20,6 +21,7 @@ struct Commands {
     void select(int key){
         std::lock_guard lock(guard);
         outputGate.select(key);
+        flow_frame_consumed(false);
         ticket=key;
         callback=key;
         frames=0;
@@ -34,6 +36,7 @@ struct Commands {
     void detach(int key){
         std::lock_guard lock(guard);
         if(ticket!=key)return;
+        flow_frame_consumed(false);
         ticket=0;
         callback=0;
         outputGate.detach(key);
@@ -81,6 +84,7 @@ class PlaybackSession {
     int key;
     jobject windowMode;
     Ns refreshInterval=0;
+    Ns nextSync=0;
     Startup startup;
     Timeline timeline;
     Display view;
@@ -110,8 +114,10 @@ class PlaybackSession {
         movie.pause(paused);
     }
     void startGraph(){
+        nextSync=0;
+        movie.resetAudioSample();
         worker=std::make_unique<Engine>(fps);
-        sequence=std::make_unique<Sequence<Engine>>(fps,*worker);
+        sequence=std::make_unique<Sequence<Engine>>(fps,*worker,view.scheduled()?2*refreshInterval:0);
     }
     Rate matchDisplayRate(){
         auto type=env->GetObjectClass(windowMode);
@@ -131,9 +137,11 @@ class PlaybackSession {
         if(!selected())return;
         view.checkStartup();
         refreshInterval=stamp(1,refresh);
+        view.refresh(refreshInterval);
         doubled=target(fps,refresh).n!=0;
         if(doubled){
             timeline.cadence(stamp(1,fps));
+            movie.audioDelay(double(audioOffset-2*stamp(1,fps))/1e9);
             startGraph();
         }else movie.audioDelay(0);
         {
@@ -161,6 +169,7 @@ class PlaybackSession {
     }
     void seekTo(int64_t target){
         if(!active)return;
+        flow_frame_consumed(false);
         auto requested=timeline.seekTo(target);
         batch=timeline.generation();
         pauseMovie(true);
@@ -182,6 +191,7 @@ class PlaybackSession {
     }
     void setPaused(bool value){
         if(value==timeline.paused())return;
+        if(value)flow_frame_consumed(false);
         timeline.setPaused(value);
         if(active&&(value||!timeline.hasRequest()))pauseMovie(value);
         if(!value)preview=false;
@@ -200,13 +210,49 @@ class PlaybackSession {
         if(auto target=timeline.takeRequest(movie.loaded))seekTo(*target);
         Ns resume=clock.transition(timeline.paused(),active&&movie.buffering,now());
         if(resume){
+            nextSync=0;
             if(sequence)sequence->resume(resume);
             lastActivity=now();
         }
     }
+    bool priming()const{return !timeline.shown()&&!timeline.position();}
     void present(){
         if(sequence&&!clock.stopped()&&!timeline.waiting()&&!timeline.hasRequest()&&selected()&&commands.seek<0)
-            if(sequence->show(view,now()))timeline.presented(sequence->visible());
+            if(sequence->show(view,now(),view.postponement(),priming())){
+                timeline.submit(sequence->visible(),view.presentation(sequence->deadline()));
+            }
+    }
+    bool canSynchronize()const{
+        return active&&sequence&&view.scheduled()&&!clock.stopped()&&!timeline.waiting()&&
+               !timeline.hasRequest()&&!movie.buffering;
+    }
+    void synchronize(){
+        if(!canSynchronize()){
+            movie.resetAudioSample();
+            nextSync=0;
+            return;
+        }
+        const Ns time=now();
+        movie.takeAudio([&](Ns start,double audio){
+            const bool fresh=time-start<=10000000;
+            sequence->synchronize(fresh?audio:0,std::midpoint(start,time),refreshInterval);
+            if(!fresh)nextSync=time+30000000;
+        });
+    }
+    void sampleAudio(){
+        if(!canSynchronize())return;
+        const Ns time=now();
+        if(sequence->awaitingAnchor()){
+            if(time<nextSync)return;
+            nextSync=time+30000000;
+        }else{
+            if(!sequence->deadline())return;
+            constexpr Ns interval=250000000;
+            if(!nextSync)nextSync=sequence->deadline()+interval;
+            if(time<nextSync)return;
+            nextSync=time+interval;
+        }
+        movie.requestAudio(time);
     }
     void consume(){
         if(!fps.n||commands.frames<=0||timeline.waiting())return;
@@ -218,7 +264,9 @@ class PlaybackSession {
         }
         Ns arrival=now();
         Ns pts=view.acquire();
-        if(!timeline.accept(batch,pts/1000))return;
+        if(doubled)flow_frame_consumed(selected()&&!timeline.paused()&&commands.seek<0);
+        auto position=timeline.decoded(batch,pts/1000);
+        if(!position)return;
         received=true;
         lastActivity=arrival;
         if(!selected()||commands.seek>=0||timeline.hasRequest())return;
@@ -229,7 +277,7 @@ class PlaybackSession {
         if(doubled){
             auto image=view.retain(size);
             if(image)image->pts=retainedPts;
-            retainedPts=pts/1000;
+            retainedPts=*position;
             if(preview){
                 sequence->preview(view,view.previewFrame());
                 timeline.presented(retainedPts);
@@ -248,10 +296,10 @@ class PlaybackSession {
             sequence->finish(last,now());
             drained=true;
         }
-        return !sequence->backlog();
+        return !sequence->backlog()&&!timeline.pendingOutput()&&now()-view.presentation(sequence->deadline())>=refreshInterval;
     }
     void announce(jobject firstFrame){
-        if(announced||!view.hasPresented())return;
+        if(announced||!view.hasPresented()||(sequence&&!timeline.shown()))return;
         announced=true;
         {
             std::lock_guard lock(commands.guard);
@@ -267,6 +315,7 @@ class PlaybackSession {
         if(!run)throw std::runtime_error("frame callback");
     }
     void events(){
+        timeline.advance(now());
         if(active&&!movie.alive(timeline)){
             active=false;
             ending=now()+3*refreshInterval;
@@ -281,7 +330,10 @@ public:
     PlaybackSession(JNIEnv* jni,jclass owner,int ticket,jobject mode,const VerifiedSource& source,
             int64_t firstFrameDeadline):env(jni),activity(owner),key(ticket),windowMode(mode),
         timeline(source.start,source.end),view(env,firstFrameDeadline){}
-    ~PlaybackSession(){outputGate.detach(key);}
+    ~PlaybackSession(){
+        flow_frame_consumed(false);
+        outputGate.detach(key);
+    }
     void open(jobject surface,int fd,int64_t resume,const VerifiedSource& source,bool paused,jobject firstFrame){
         if(!windowMode)throw std::domain_error("refresh");
         source.verify([this]{return selected()&&view.canStart();});
@@ -303,9 +355,11 @@ public:
             startWhenReady();
             if(!selected())break;
             if(fps.n)controls();
+            synchronize();
             playbackTurn([&]{
                 return commands.frames>0&&!timeline.waiting()&&(!sequence||view.available());
             },[&]{consume();},[&]{present();});
+            sampleAudio();
             announce(firstFrame);
             if(finish()){
                 if(source.remote()&&timeline.prematureEnd())throw InterruptedStream{};
@@ -313,7 +367,7 @@ public:
             }
             if(playbackStalled(timeline.paused(),active&&movie.buffering,now()-lastActivity))
                 throw InterruptedStream{};
-            Ns delay=sequence&&!clock.stopped()?std::clamp<Ns>(sequence->next()-now(),500000,6000000):6000000;
+            Ns delay=sequence&&!clock.stopped()?std::clamp<Ns>(sequence->next(priming())-now(),500000,6000000):6000000;
             if(!fps.n||(commands.frames>0&&(timeline.waiting()||(sequence&&!view.available()))))
                 std::this_thread::sleep_for(std::chrono::milliseconds(1));
             else commands.wait(key,delay);

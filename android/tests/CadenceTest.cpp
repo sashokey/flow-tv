@@ -404,7 +404,235 @@ static bool validWarpInput(){
     return invalid.grid.w==0;
 }
 
+static void testScheduledSwap(){
+    Queue queue;
+    Output output;
+    const Ns advance=40000000;
+    Sequence timeline({25,1},queue,advance);
+    for(int i=0;i<4;i++){
+        auto source=image(i,i);
+        source->pts=40000*i;
+        timeline.add(source,1000000000+40000000*i);
+    }
+    timeline.finish({},1200000000);
+    queue.complete();
+    const auto start=timeline.next();
+    assert(!timeline.show(output,start-1));
+    assert(timeline.show(output,start));
+    assert(output.targets.at(0)==start+submissionLead+advance);
+    assert(timeline.show(output,start+40000000));
+    assert(output.targets.at(1)==output.targets.at(0)+20000000);
+    assert(timeline.show(output,start+40000000));
+    assert(output.targets.at(2)==output.targets.at(0)+40000000);
+    assert((output.order==std::vector<int>{0,1,2}));
+}
+
+static void testAudioDrift(Rate fps,Ns refresh,Ns interval){
+    const Ns start=1000000000;
+    for(int direction:{-1,1}){
+        Queue queue;
+        Output output;
+        Ns nextSample=0;
+        Sequence timeline(fps,queue,2*refresh);
+        for(int i=0;i<80;i++){
+            auto frame=image(i,i);
+            frame->pts=stamp(i,fps)/1000;
+            timeline.add(frame,start+stamp(i+1,fps));
+            queue.complete();
+        }
+        timeline.finish({},start+stamp(81,fps));
+        queue.complete();
+        const auto first=timeline.next()+submissionLead+2*refresh;
+        while(timeline.backlog()){
+            assert(timeline.show(output,timeline.next()));
+            const auto deadline=timeline.deadline();
+            const auto sampled=deadline-30000000;
+            const auto expected=first+stamp(int64_t(output.order.size())-1,Rate{2*fps.n,fps.d})+direction*30000000;
+            double audio=double(timeline.visible())/1e6-double(expected+refresh/2-sampled)/1e9;
+            if(sampled>=nextSample){
+                timeline.synchronize(audio,sampled,refresh);
+                nextSample=sampled+interval;
+            }
+            assert(timeline.deadline()==deadline);
+        }
+        assert(output.targets.size()==159);
+        const bool fullRate=std::abs(stamp(1,fps)-2*refresh)<=1;
+        const Ns drift=fullRate&&direction<0?0:direction*30000000;
+        assert(std::abs(output.targets.back()-first-stamp(79,fps)-drift)<3000000);
+        for(size_t i=1;i<output.targets.size();i++){
+            auto elapsed=output.targets.at(i)-output.targets.at(i-1);
+            assert(elapsed>=refresh-1&&elapsed<=21500000);
+        }
+    }
+}
+
+static void testLateScheduledMotion(){
+    Queue queue;
+    Output output;
+    const Ns advance=40000000;
+    Sequence timeline({25,1},queue,advance);
+    for(int i=0;i<4;i++){
+        auto source=image(i,i);
+        source->pts=40000*i;
+        timeline.add(source,1000000000+40000000*i);
+    }
+    timeline.finish({},1200000000);
+    queue.complete();
+    assert(timeline.show(output,timeline.next()));
+    const auto first=timeline.deadline();
+    assert(timeline.show(output,first+6000000));
+    assert(output.order.back()==1);
+    assert(timeline.show(output,first+12000000));
+    assert(output.order.back()==2);
+    assert(!timeline.show(output,first+61000000));
+    assert(timeline.show(output,first+62000000));
+    assert(output.order.back()==4);
+}
+
+static void testSwapTiming(){
+    SwapTiming timing;
+    constexpr Ns first=1000000000;
+    constexpr Ns refresh=20000000;
+    constexpr Ns step=20854000;
+    assert(timing.schedule(first,first-30000000,refresh)==first);
+    const auto nearDeadline=first+step;
+    const auto ready=nearDeadline-14000000;
+    assert(timing.schedule(nearDeadline,ready,refresh)>=ready+refresh);
+    timing.reset();
+    Ns last=timing.schedule(first+step,first+step+1800000,refresh);
+    assert(last>first+step+1800000&&last<=first+step+refresh);
+    for(int i=2;i<60;i++){
+        const Ns next=first+i*step;
+        Ns target=timing.schedule(next,next-30000000,refresh);
+        assert(target-last>=refresh);
+        assert(target>=next&&target<=next+refresh);
+        if(i>30)assert(target==next);
+        last=target;
+    }
+    for(int i=60;i<120;i++){
+        const Ns next=first+i*step;
+        Ns target=timing.schedule(next,next+10000000,refresh);
+        assert(target-last>=refresh);
+        assert(target<=next+refresh);
+        last=target;
+    }
+    timing.reset();
+    assert(timing.schedule(first,first-30000000,refresh)==first);
+    assert(timing.schedule(0,first,refresh)==0);
+    assert(timing.schedule(first,first,0)==first);
+}
+
+static void testSwapCompletion(){
+    constexpr Ns refresh=20000000;
+    constexpr Ns step=20854167;
+    constexpr Ns first=1000000000;
+    const Ns returned=first-13308000;
+    SwapTiming timing;
+    assert(timing.schedule(first,first-refresh,refresh)==first);
+    timing.complete(returned);
+    assert(timing.deadline()==first);
+    const Ns second=timing.schedule(first+step,returned+9000000,refresh);
+    assert(second==returned+2*refresh);
+    Ns last=second;
+    for(int i=2;i<=10;i++){
+        timing.complete(last-2*refresh);
+        const Ns next=first+i*step;
+        const Ns scheduled=timing.schedule(next,next-2*refresh,refresh);
+        assert(scheduled>=last+refresh);
+        assert(scheduled<=next+refresh);
+        last=scheduled;
+    }
+    assert(last==first+10*step);
+    timing.complete(last+3*refresh);
+    assert(timing.schedule(first+11*step,last+3*refresh,refresh)==first+11*step+refresh);
+    timing.complete(last+4*refresh);
+    timing.reset();
+    assert(timing.schedule(first,first-2*refresh,refresh)==first);
+}
+
+static void testInitialAlignment(){
+    const Ns refresh=20000000;
+    Queue queue;
+    Output output;
+    Sequence timeline({24000,1001},queue,2*refresh);
+    for(int i=0;i<8;i++){
+        auto source=image(i,i);
+        source->pts+=2000000;
+        timeline.add(source,1000000000+stamp(i+1,Rate{24000,1001}));
+    }
+    queue.complete();
+    const auto original=timeline.next();
+    assert(timeline.awaitingAnchor());
+    timeline.synchronize(1.7,1000000000,refresh);
+    timeline.synchronize(1.7,1030000000,refresh);
+    assert(timeline.next()==original);
+    timeline.synchronize(1.75,1080000000,refresh);
+    assert(!timeline.awaitingAnchor());
+    assert(timeline.next()==1320000000-submissionLead-2*refresh);
+    assert(timeline.show(output,timeline.next()));
+    assert(timeline.deadline()==1320000000);
+    timeline.synchronize(0,1320000000,refresh);
+    assert(timeline.show(output,timeline.next()));
+    assert(timeline.deadline()==1320000000+stamp(1,Rate{24000,1001})/2);
+}
+
+static void testDelayedSubmission(){
+    Queue queue;
+    Output output;
+    Sequence timeline({25,1},queue,40000000);
+    for(int i=0;i<4;i++){
+        auto source=image(i,i);
+        source->pts=40000*i;
+        timeline.add(source,1000000000+40000000*i);
+    }
+    timeline.finish({},1200000000);
+    queue.complete();
+    assert(timeline.show(output,timeline.next()));
+    const auto first=timeline.deadline();
+    assert(timeline.show(output,first+25000000,15000000));
+    assert(output.order.back()==1);
+    assert(timeline.show(output,first+34000000,15000000));
+    assert(!timeline.show(output,first+76000000,15000000));
+    assert(timeline.show(output,first+77000000,15000000));
+    assert(output.order.back()==4);
+}
+
+static void testFirstSubmission(){
+    Queue queue;
+    Output output;
+    constexpr Ns refresh=20000000;
+    Sequence timeline({25,1},queue,2*refresh);
+    for(int i=0;i<5;i++){
+        auto source=image(i,i);
+        source->pts=40000*i;
+        timeline.add(source,1000000000+40000000*i);
+    }
+    queue.complete();
+    const auto normal=timeline.next();
+    const auto early=timeline.next(true);
+    assert(normal-early==2*refresh);
+    assert(!timeline.show(output,early,0,false));
+    assert(timeline.show(output,early,0,true));
+    assert(output.targets.at(0)==normal+submissionLead+2*refresh);
+    assert(timeline.show(output,timeline.next(true),0,true));
+    assert(output.targets.at(1)==output.targets.at(0)+refresh);
+    assert(!timeline.show(output,timeline.next(true)));
+    assert(timeline.show(output,timeline.next()));
+    assert(output.targets.at(2)==output.targets.at(1)+refresh);
+}
+
 int main(){
+    testFirstSubmission();
+    testDelayedSubmission();
+    testInitialAlignment();
+    testSwapTiming();
+    testSwapCompletion();
+    testLateScheduledMotion();
+    testAudioDrift({24000,1001},20000000,0);
+    testAudioDrift({24000,1001},20000000,250000000);
+    testAudioDrift({25,1},20000000,250000000);
+    testAudioDrift({30,1},16666667,250000000);
+    testScheduledSwap();
     if(!validPixelStorage())return 21;
     if(!validWarpInput())return 22;
     testSourceTimedPairs();

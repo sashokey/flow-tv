@@ -11,7 +11,8 @@
       "crates/svpflow1/src/analyse/metric.rs",
       "crates/svpflow2/src/lib.rs",
       "crates/svpflow2/src/reference.rs",
-      "crates/svpflow2/src/gles.rs"
+      "crates/svpflow2/src/gles.rs",
+      "crates/svpflow-capi/src/host.rs"
     ]
   },
   "archiveLinks": {
@@ -60,9 +61,9 @@
       "url": "https://codeload.github.com/libass/libass/tar.gz/e8d515ae1b7021fa2c888daec730b7a90bd6f276"
     },
     "cargo": {
-      "file": "cargo-1.100.1-aarch64-apple-darwin.tar.xz",
-      "sha256": "cac3f5071773bce283547d7077c6503762d416f30eaf6cfdb0fca7664bd1887f",
-      "url": "https://static.rust-lang.org/dist/2026-11-27/cargo-1.100.1-aarch64-apple-darwin.tar.xz"
+      "file": "cargo-1.101.0-aarch64-apple-darwin.tar.xz",
+      "url": "https://static.rust-lang.org/dist/2026-12-24/cargo-1.101.0-aarch64-apple-darwin.tar.xz",
+      "sha256": "b0605e3bfa84d23e6566f91c8b7451b75f45ea20bb43ebb86c646c48ddfc6d37"
     },
     "ffmpeg": {
       "file": "ffmpeg.tar.gz",
@@ -103,9 +104,9 @@
       "url": "https://files.pythonhosted.org/packages/96/24/3ec292b44064c16229e064d770b2625bd8ea941aa61f44905a9fa44942c0/markupsafe-3.0.4-cp315-cp315-macosx_11_0_arm64.whl"
     },
     "meson": {
-      "file": "meson-1.12.1-py3-none-any.whl",
-      "sha256": "930bc7542cbd9f57009e182fd014eba48cf1a0180a7b9006d2d32d8f168d8b02",
-      "url": "https://files.pythonhosted.org/packages/57/99/36cd25f9598eef70db97577440a70a360af505f6f01c2338a18d1556079c/meson-1.12.1-py3-none-any.whl"
+      "file": "meson-1.13.1-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/03/61/c3c6dffe016ccdbb39811912124207cbc184720c37db79fc16536c738038/meson-1.13.1-py3-none-any.whl",
+      "sha256": "a00d772ab99f1388b360f9641563927261b27856f61d0f34e3efee791967acf7"
     },
     "mpv": {
       "file": "mpv.tar.gz",
@@ -153,19 +154,19 @@
       "url": "https://codeload.github.com/haasn/libplacebo/tar.gz/8bf27ed1d85fc4acc4fa7550683bdc5ef85af238"
     },
     "rust-std": {
-      "file": "rust-std-1.100.1-aarch64-apple-darwin.tar.xz",
-      "sha256": "8095a1b29a4ea8cc9233515a47aacc7708c2ff79a5b9b914242ce4dff1627b84",
-      "url": "https://static.rust-lang.org/dist/2026-11-27/rust-std-1.100.1-aarch64-apple-darwin.tar.xz"
+      "file": "rust-std-1.101.0-aarch64-apple-darwin.tar.xz",
+      "url": "https://static.rust-lang.org/dist/2026-12-24/rust-std-1.101.0-aarch64-apple-darwin.tar.xz",
+      "sha256": "7122678529507c84881fe191fa2be6d28014b9cbf73723853d161680bffe2b0d"
     },
     "rust-std-arm": {
-      "file": "rust-std-1.100.1-armv7-linux-androideabi.tar.xz",
-      "sha256": "1353b48156d3e57226cf78a71dea9619c12977120f3f103a4659e4ca21e565c3",
-      "url": "https://static.rust-lang.org/dist/2026-11-27/rust-std-1.100.1-armv7-linux-androideabi.tar.xz"
+      "file": "rust-std-1.101.0-armv7-linux-androideabi.tar.xz",
+      "url": "https://static.rust-lang.org/dist/2026-12-24/rust-std-1.101.0-armv7-linux-androideabi.tar.xz",
+      "sha256": "8bde579dbadc6dbd5c3e161a0b067890f75cf502da14aef3de8755dca7138018"
     },
     "rustc": {
-      "file": "rustc-1.100.1-aarch64-apple-darwin.tar.xz",
-      "sha256": "48a4996564c1abca4cc127fb6c4a074fa3f30a5a4e28541352410507dd994201",
-      "url": "https://static.rust-lang.org/dist/2026-11-27/rustc-1.100.1-aarch64-apple-darwin.tar.xz"
+      "file": "rustc-1.101.0-aarch64-apple-darwin.tar.xz",
+      "url": "https://static.rust-lang.org/dist/2026-12-24/rustc-1.101.0-aarch64-apple-darwin.tar.xz",
+      "sha256": "363255fc6383e76914f449499d3262fffa7cedbd1f3141f43a042656372ed1f4"
     },
     "vulkan": {
       "file": "vulkan.tar.gz",
@@ -210,9 +211,9 @@
       "sha256": "4ea9ce683eb2a3350fb87940161b0c2c15e5d98dff3f410860401c9c9664c11a"
     },
     "clippy": {
-      "file": "clippy-1.100.1-aarch64-apple-darwin.tar.xz",
-      "url": "https://static.rust-lang.org/dist/2026-11-27/clippy-1.100.1-aarch64-apple-darwin.tar.xz",
-      "sha256": "0eb73a6b5b7c6cbf44da39f0da017b23442a500b4ba565ea880af48df10bde82"
+      "file": "clippy-1.101.0-aarch64-apple-darwin.tar.xz",
+      "url": "https://static.rust-lang.org/dist/2026-12-24/clippy-1.101.0-aarch64-apple-darwin.tar.xz",
+      "sha256": "470a4a7607e5880a74437dd78e4465f3e55d59cdad76338abe6839dbe965e81e"
     },
     "staticcheck": {
       "file": "staticcheck_darwin_arm64.tar.gz",
@@ -267,13 +268,15 @@
     "flow_shader.h": "52cb4bb15ade5b0e70852ea8c0e4b71ee4d4c850fffcff64af17f70fabafa86c",
     "gles.rs": "9c1fc24afd15b80294177bfed98abf70571c5facc78c6d3dca2ee79e01a99e4a",
     "lib.rs": "39bf8e9185d12f6401aaa4bb0369fe4c58514217df27a1ca83277fc2a447f05c",
-    "reference.rs": "8a3f3d6da69afffdef84af14c1f676272918ed146360f237895b9523e2e9dbdc"
+    "reference.rs": "8a3f3d6da69afffdef84af14c1f676272918ed146360f237895b9523e2e9dbdc",
+    "host.rs": "c6c50375652d958b8dc0dcfc1f6399f1177b814030735eb94765b3a6514f463e"
   },
   "inputs": {
     "metric.rs": "1555aac719376d04229660514307283d480aa25fda951315373e41d1e16bcaf8",
     "gpu.rs": "edd1be8c5a797e4f0242fb30e024e93d27bd4b254df87b3f4e257141e70b5e9d",
     "lib.rs": "49dd81c9c7f61ac1d34dceb7a96252e7d3cc8c48d93669559712b0d6ae27fb02",
-    "reference.rs": "f50297810a03a40ac6235756b5ac530b0e6dee5dae63f88522699c2d63efd5ed"
+    "reference.rs": "f50297810a03a40ac6235756b5ac530b0e6dee5dae63f88522699c2d63efd5ed",
+    "host.rs": "262c34e9ec8d88a33eacbfac8a8e03f72c046e23d5afec980fbad2d28be9a715"
   },
   "materials": {
     "host/go/LICENSE": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
@@ -310,7 +313,7 @@
     "src/vulkan/LICENSES/MIT.txt": "1ca3502222d967f3be5751c55f6b7ee735b5383909c3b501495f54b216dbf227",
     "tools/android-ndk-r30/NOTICE": "a3c12eee897f63991da71464b690433a15d0d74a508ce0e275436279bdcaff58",
     "tools/android-ndk-r30/NOTICE.toolchain": "6b8633011d874b75629180e60de13ebfd546a10e56dc7d0380a35f6609f30617",
-    "tools/share/doc/rust/COPYRIGHT-library.html": "626556344c12679d7cab2c1aa2ce80de01937b62c2c88c62f0650a469be18799",
+    "tools/share/doc/rust/COPYRIGHT-library.html": "6ff267b906703be75054cd9148037ad347f3afa78f189108e60bd9933a0e3766",
     "tools/share/doc/rust/licenses/Apache-2.0.txt": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff",
     "tools/share/doc/rust/licenses/BSD-2-Clause.txt": "f32fb3b417a194167cfad068223fc975ba96c5960513a10f66a3c28720aec1df",
     "tools/share/doc/rust/licenses/CC-BY-SA-4.0.txt": "23ee78c8bae49cf08ea2f0c84945c66b987ebe4520881fb51b3dad4fb43d07c2",
@@ -324,11 +327,13 @@
     "tools/share/doc/rust/licenses/OFL-1.1.txt": "8eea8287e5876b539670cadb82e99f9a7afddec6f6730811be1daf25d2e9bcfd",
     "tools/share/doc/rust/licenses/Unicode-3.0.txt": "f5062c9a188d81dfe66b56db4182dcf9e4b17c0d9b0d311a8e20b3a1b075c443",
     "src/ffmpeg/libavcodec/mediacodecdec_common.c": "265ed3a329b00a7468e5a221c770dbbe0537b28b775d4d82df338538f0ce0674",
-    "src/ffmpeg/libavcodec/mediacodec.c": "f9fb52cf6fcf6b204a339ee2addaebc8fd4563166b369f95d5228be7ac495527"
+    "src/ffmpeg/libavcodec/mediacodec.c": "f9fb52cf6fcf6b204a339ee2addaebc8fd4563166b369f95d5228be7ac495527",
+    "src/ffmpeg/libavformat/seek.c": "89af56df723e5240d91846eae1f899b892c697ce47100d3528ce70c2b8c67602"
   },
   "patchOutputs": {
     "dispatch": "44dd83d6bb238b1e454a0a6015df1d88b225452524107fe8deabffbc9c69e638",
-    "native/ffmpeg/flow/mediacodecdec_common.c": "8c080c440b1d3a46bf2ae3ee5acb2504dd77722252a2cd9ef1b548703d9342d7"
+    "native/ffmpeg/flow/mediacodecdec_common.c": "8c080c440b1d3a46bf2ae3ee5acb2504dd77722252a2cd9ef1b548703d9342d7",
+    "native/ffmpeg/flow/seek.c": "c853e13c95409d61488fbc3b15495d4de57e7a02d6f40ac0175d555aaee2b7e0"
   },
   "patchTools": {
     "opensvpflow/block_difference.cpp": "e7d61838b1ea0cc52e82cbd1b7d047ded2748590885e3ab9c1e828c6db76c709",
@@ -348,13 +353,13 @@
     "scripts/verify-engine.py": "c8e1fb67d78734b8d4c3ea38870f598b0fa2f4e278e5a11d890d54c441811e80",
     "scripts/rust_checks.py": "b4fa7718c18be479cbdfb94c84a31fe969974cf626ca17bdd08b49f8abbdbefc",
     "scripts/shaders.py": "fbc53cfe2442f22c73780489261ae7f733aaae7adc37ee6454c9932d5831d6e3",
-    "scripts/inputs.py": "b642b256d690485a46cb75a00e57a0c20f8a1b679064011a345bcd5d5a8385f6",
-    "scripts/build-engine.sh": "adc4452c702eaef200da45226b0121c239dcff10deecdef12bd4a1f63f2d72b8",
+    "scripts/inputs.py": "8b95509e9a751ecb68039c1595d4d2db5eaddefa1f2abd117a16815ac3d4fe01",
+    "scripts/build-engine.sh": "35865f99b802fa500216e19fad6c8299d8d0606ed4b5c7a0f65d0c55f60ce871",
     "scripts/quality.py": "fd801490a001d6b2464ed1b06692a95e45e2713383d57d5a5747194ac9acc73f",
     "scripts/java-check.sh": "518e7c98d644e2044f5228b72fcd5abb43ff567f8f51fba966869a841c83fc22",
     "scripts/android.astub": "fabeb3dce3673eb24dee6ce6be5a80120671450ba0757a18dee254938dda5d86",
     "scripts/native-warnings.sh": "1b2db12495b2f58e0b7fe5dc895f76fc4789f9e490a9342f4ea6070c3874600f",
-    "scripts/check-rust.sh": "a3d54fb7a07284547d77c1982a9a58a5ac0e7a09ed4a22b3e4654ef15e7ad286",
+    "scripts/check-rust.sh": "d33b239252b755129b772c92089c0258469ccc12cfb6864f694149cc806565dd",
     "scripts/python_policy.py": "4bdfa521ac05bb9171dc5468e6a4eb94497b3ce2f72412a9da430dab84186ea7",
     "scripts/python-check.sh": "992f8efa1ea187af5a83dd7bda877e7a1540011d32276e45d8aca8959cae3bd8",
     "scripts/validation.py": "2798342f46c9dc036a16bbd7d05cbb8ebc6aba74a1591328b5fc58824bd703d5",
@@ -364,7 +369,7 @@
     "scripts/build-android.sh": "abfe33056560e91998485434e116f367123c5090712c35451d181afddb48f501",
     "scripts/build-mac.sh": "ed67e8862598ee90ce94574702612c15ddb4bcd1594239e3c5bc2a59ac622168",
     "scripts/test-mac.sh": "3a05e7cd5b76d5c8f844eceb0b1410204ff9226d47e9ba39256b82e2f60a4287",
-    "scripts/test-android.sh": "6af2f7335042a15c53e50e8126f272ea6bb7e8df6cc4c2d31adfedcbbe33b588",
+    "scripts/test-android.sh": "da41789ec1fde3c8025f09a45fe280cbd8d6406a4e6fea3eab5f5c435c883fa8",
     "scripts/test-launch.sh": "fce98c1bab061f607108fd15fff8d2f8bcfd1a96cd2da440f484a341df1b6f92",
     "scripts/test-deps.sh": "c6a460d8fd9e69e3ef6402b3459e8d199047be634f4db419a054a473d4f27f0d",
     "scripts/cgo-clang.sh": "4dc1d331102b582101868b02a085462e5648341cc0c143393ca7811acec2dcd3",
@@ -374,10 +379,12 @@
     "scripts/host-env.sh": "20fc0eb249efcd85a4f8eac88e78f45b80b245b5d3d71e808df950f6557ea791",
     "scripts/release.sh": "11b17088cf02c179deba6b1ff0c608704b60959c40108e6c68abebee77b5c40c",
     "scripts/fetch.sh": "9116789b9574ec6fc183e1a4f9bc59192635695431280aeb13357f1b19b22cdd",
-    "scripts/build-deps.sh": "17ed4eb63e42978bbd7266bf401464fa6baa87bd602f8797cd4d1ddcca6d86d5",
-    "scripts/decoder.py": "c678558fdb8eb9651a7afdfa30cf1190cc8e0dcf40b723e8128c09183f883e06",
+    "scripts/build-deps.sh": "b5ba2f7b8d6ffe166373b12d0b996da55839239075a6d878aa06b961f0600c88",
+    "scripts/decoder.py": "e88cc6b371344e3741a49e015e35aeedf1456ea5adf45d352de2231db3d2019c",
     "scripts/decoder.sed": "3d131c97b6513b1dca78de113cd85c7b58c77224a4ad0dbdc1d4385840a90a3f",
-    "scripts/notices.py": "705a84d40614ffac433fd1f2dbf7c5f3ca9230c731e1b3394346f9f26ddb58c4"
+    "scripts/notices.py": "131a52682a69d89b3643605efb25382b6053108381f61ef75bef34001f030ef5",
+    "scripts/index.sed": "06a84b0951712f24ea9520ec6c0a2f58ca9af350ea6402cb8fbcf183474c83ba",
+    "patches/host.rs.sed": "e23fbbfac1cc858ff7bf2e8b6ae59727674a6fb3952f3dd8d42b6d32eed06717"
   },
   "release": {
     "render/flow_shader.h": "25c32dedc3355aebd4f6c78243d2a131f4c518df25bc2711fdc127b8f4057471"
@@ -409,7 +416,7 @@
     "ndk": "30.0.16248370",
     "platform": "37.2",
     "python": "3.15.3",
-    "rust": "1.100.1",
+    "rust": "1.101.0",
     "xcode": "27.3",
     "shellcheck": "0.12.0",
     "glslang": "16.7.0",
@@ -424,14 +431,15 @@
     "metric.rs": "9a48294b937aed4f31266c56dc1da028a36f72853afa4abe322874aff5366f22",
     "gles.rs": "f392749cff5fe61cfa0552b36b62d2b801b434cea46fe30e889f6d2fd599eb94",
     "lib.rs": "a95f270b1f407136235072d28e0c61128bd46497e782c575bcec485c2a9259e6",
-    "reference.rs": "2a8c03f8bddd5e5902890978831dfe5f8219796dad53e7b413b06a281b977a46"
+    "reference.rs": "2a8c03f8bddd5e5902890978831dfe5f8219796dad53e7b413b06a281b977a46",
+    "host.rs": "e23fbbfac1cc858ff7bf2e8b6ae59727674a6fb3952f3dd8d42b6d32eed06717"
   },
   "analyzers": {
     "shellcheck": "ef0bab89fa35e41211ebbca73777ccfec91031cd117dab0b3749d0bef922d034",
     "staticcheck": "de96a75c05f1074441ebb67cc9776ed21cf0b82f51801d04b003a949eb43d046",
     "glslang": "82d11011f03358178e084e71dee0868841945e93ed1bf18eb1210a3036ade04d",
-    "cargo-clippy": "89f22e83b7530e161335f56c324c58f923a94cec3bda4b55526bb8d1a4ccd104",
-    "clippy-driver": "47a64d7aebc87cabc5b0547d7eb84a8e201120a37cf405e24b6682637a314127",
+    "cargo-clippy": "68c2523b7ea559eabec3cc6c4d5c107e348271eab7fc61642b7dba22718cc0c1",
+    "clippy-driver": "3781bcfd4db0373b6c851f6591916c663e41034be988e16e801b0f4067de3492",
     "golangci-lint": "aba30098b60b72d4ea7d4567e9116eefb2d4691b85cb5ecd275d13bb37063de9"
   },
   "unsafeReviews": {
@@ -486,10 +494,10 @@
   },
   "jni": "4dcae500e8ff4e249a5fbacff1c6b99ee6e80f3eaecaf6ac786af70998cdcd5a",
   "nativeFiles": {
-    "bin/cargo": "432da83b271c72c79fcb29a09d71a29f1fc6e7ccb09253545b7b0e1175908808",
-    "bin/cargo-clippy": "89f22e83b7530e161335f56c324c58f923a94cec3bda4b55526bb8d1a4ccd104",
-    "bin/rustc": "e0dcbc50f9763a8e66cc16316bf6d70193897fa7059573f6fbedc5d4fad47359",
-    "bin/clippy-driver": "47a64d7aebc87cabc5b0547d7eb84a8e201120a37cf405e24b6682637a314127",
+    "bin/cargo": "5a96aa5ecb3cdd11e993a4f5116608b0ab3d8005bfb32109a5d2a3cb624ec425",
+    "bin/cargo-clippy": "68c2523b7ea559eabec3cc6c4d5c107e348271eab7fc61642b7dba22718cc0c1",
+    "bin/rustc": "2b13745f58e8ddb1d66977cc948a38b265e5148db54bffc612b1a887abd59970",
+    "bin/clippy-driver": "3781bcfd4db0373b6c851f6591916c663e41034be988e16e801b0f4067de3492",
     "bin/ninja": "78db38d68dde4904f4a7a9cae2dfd0ef47f5f00e2ec88462b0f24d85ac610586",
     "bin/meson": "68f42ce54a3073c1fc3582b6777af09b39d232c3f866625a21360a80e891a387",
     "android-ndk-r30/toolchains/llvm/prebuilt/darwin-x86_64/bin/clang": "c0e374575e7ae1172da8324a1e875fe72ca1fdcb3d57bd5f6211e1ab581a5c27",
@@ -502,6 +510,6 @@
     "android-ndk-r30/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-ranlib": "022b8bc62d328cb1299e47602c27b8bf779329921294c9d1dbeeda12470fef44",
     "android-ndk-r30/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-readelf": "a052a5cbed15a5d4127253ab73d114dc572b2dd818141b82fbd1321392dfb25a",
     "android-ndk-r30/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-strip": "c0aaf0350bf35742bf978d78a16fc10c195cdaa57e09148904164d30a8e33fa0",
-    "lib/librustc_driver-97877d6cb8c2c408.dylib": "0921190812a701e4c9fe074c39771790869f6ba7560f955aac169282d3169d18"
+    "lib/librustc_driver-6e544efbe63d5fb8.dylib": "c93d33bb59a65f1518cc08c21d5bcb576afb997e9b29546287fa153d559eb216"
   }
 }

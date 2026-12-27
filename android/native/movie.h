@@ -6,15 +6,23 @@
 
 class Movie {
     mpv_handle* mp=mpv_create();
+    int64_t audioRequest=0;
+    std::optional<double> audioReply;
+    void receiveAudio(const mpv_event& event){
+        if(!audioRequest||event.reply_userdata!=uint64_t(audioRequest))return;
+        const auto* data=static_cast<const mpv_event_property*>(event.data);
+        audioReply=event.error>=0&&data&&data->format==MPV_FORMAT_DOUBLE&&data->data
+            ?*static_cast<double*>(data->data):0.0;
+    }
 
     void option(const char* key,const std::string& value){
         if(mpv_set_option_string(mp,key,value.c_str())<0)throw std::runtime_error("mpv_option");
     }
     void networkOptions(const VerifiedSource& source){
         option("demuxer-readahead-secs","4");
-        option("cache-secs","5");
+        option("cache-secs","8");
         option("cache-pause-initial","yes");
-        option("cache-pause-wait","2");
+        option("cache-pause-wait","6.5");
         option("tls-verify","yes");
         option("tls-ca-file",source.ca);
         option("network-timeout","6");
@@ -58,7 +66,7 @@ public:
         option("osd-level","0");
         option("interpolation","no");
         option("cache",source.remote()?"yes":"no");
-        option("demuxer-max-bytes","16MiB");
+        option("demuxer-max-bytes",source.remote()?"80MiB":"16MiB");
         option("vd-lavc-o","delay_flush=1");
         option("framedrop","no");
         option("hr-seek","yes");
@@ -84,6 +92,20 @@ public:
         auto path=source.remote()?source.url:"fd://"+std::to_string(fd);
         const char* cmd[]={"loadfile",path.c_str(),"replace",nullptr};
         if(mpv_command(mp,cmd)<0)throw std::runtime_error("mpv_load");
+    }
+    void resetAudioSample(){
+        audioRequest=0;
+        audioReply.reset();
+    }
+    void requestAudio(int64_t start){
+        resetAudioSample();
+        if(mpv_get_property_async(mp,uint64_t(start),"audio-pts",MPV_FORMAT_DOUBLE)>=0)
+            audioRequest=start;
+    }
+    template<class Receive> void takeAudio(Receive receive){
+        if(!audioReply)return;
+        receive(audioRequest,*audioReply);
+        resetAudioSample();
     }
     void audioDelay(double value){
         if(mpv_set_property(mp,"audio-delay",MPV_FORMAT_DOUBLE,&value)<0)throw std::runtime_error("delay");
@@ -114,8 +136,8 @@ public:
                     return false;
                 }
                 case MPV_EVENT_SHUTDOWN:throw std::runtime_error("mpv_shutdown");
+                case MPV_EVENT_GET_PROPERTY_REPLY:receiveAudio(*event);break;
                 case MPV_EVENT_LOG_MESSAGE:
-                case MPV_EVENT_GET_PROPERTY_REPLY:
                 case MPV_EVENT_SET_PROPERTY_REPLY:
                 case MPV_EVENT_COMMAND_REPLY:
                 case MPV_EVENT_START_FILE:

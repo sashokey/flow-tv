@@ -252,7 +252,81 @@ static void testStartup(){
     assert(timeline.paused());
 }
 
+static void testDecodeOrder(){
+    Timeline run(0,0);
+    run.replace(0);
+    const auto session=run.generation();
+    run.cadence(41708333);
+    assert(run.decoded(session,0)==0);
+    assert(run.decoded(session,41708)==41708);
+    assert(run.decoded(session,83417)==83417);
+    assert(!run.decoded(session,41708));
+    assert(!run.decoded(session,83416));
+    assert(run.decoded(session,62542)==125125);
+    assert(!run.decoded(session,62542));
+    assert(run.decoded(session,166833)==166833);
+    assert(run.decoded(session,104250)==208541);
+    assert(run.decoded(session,250250)==250250);
+    run.presented(0);
+    assert(!run.decoded(session,224000));
+    run.seekTo(5000000);
+    assert(!run.decoded(session,5000000));
+    assert(!run.decoded(session+1,5000000));
+    run.seeking();
+    run.restart();
+    assert(run.decoded(session+1,5000000)==5000000);
+    assert(!run.decoded(session+1,4990000));
+    for(auto crossing:{119999,120000,120001}){
+        Timeline collision(0,240000);
+        collision.replace(0);
+        collision.cadence(40000000);
+        const auto current=collision.generation();
+        for(auto time:{0,40000,80000})assert(collision.decoded(current,time)==time);
+        assert(collision.decoded(current,60000)==120000);
+        auto corrected=collision.decoded(current,crossing);
+        assert(corrected&&*corrected>120000&&*corrected<160000);
+        assert(!collision.decoded(current,crossing));
+        collision.presented(0);
+        assert(collision.decoded(current,160000)==160000);
+        assert(collision.decoded(current,200000)==200000);
+    }
+    Timeline bounded(0,120000);
+    bounded.cadence(40000000);
+    for(auto time:{0,40000,80000})assert(bounded.decoded(1,time)==time);
+    assert(!bounded.decoded(1,60000));
+    Timeline uneven(0,0);
+    uneven.cadence(40000000);
+    for(auto time:{10000,50000,150000})assert(uneven.decoded(1,time)==time);
+    assert(!uneven.decoded(1,130000));
+}
+
+static void testScheduledPosition(){
+    Timeline run(0,0);
+    run.submit(0,100);
+    run.submit(21000,120);
+    run.submit(42000,140);
+    run.update(480000);
+    run.advance(99);
+    assert(run.position()==0);
+    assert(!run.shown()&&run.pendingOutput());
+    run.advance(100);
+    assert(run.shown()&&run.position()==0);
+    run.update(480000);
+    run.advance(119);
+    assert(run.position()==0);
+    run.advance(120);
+    assert(run.position()==21000&&run.pendingOutput());
+    run.advance(150);
+    assert(run.position()==42000&&!run.pendingOutput());
+    run.submit(63000,160);
+    run.seekTo(5000000);
+    run.advance(170);
+    assert(!run.pendingOutput()&&run.position()==5000000&&!run.shown());
+}
+
 int main(){
+    testScheduledPosition();
+    testDecodeOrder();
     testStartup();
     testInterruptedPlayback();
     testLateSeekRecovery();

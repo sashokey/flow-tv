@@ -15,6 +15,8 @@ from validation import array, read_json, record, strings, text
 
 
 def engine_source(name: str) -> Path:
+    if name == "host.rs":
+        return Path("crates/svpflow-capi/src/host.rs")
     if name == "metric.rs":
         return Path("crates/svpflow1/src/analyse/metric.rs")
     if name in ("lib.rs", "reference.rs", "gles.rs", "gpu.rs"):
