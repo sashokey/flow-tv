@@ -40,6 +40,7 @@ python3 -B -Werror scripts/quality.py "${out}" toolchain
 python3 -B -Werror scripts/quality.py "${out}" crates
 python3 -B -Werror scripts/rust_checks.py "${out}" verify
 export DYLD_FALLBACK_LIBRARY_PATH="${out}/tools/lib"
+python3 -B -Werror scripts/edits.py "${out}" compiled
 cargo build --manifest-path "${out}/port/engine/Cargo.toml" --release --frozen \
     --target-dir "${out}/host-motion" -p svpflow-capi -p svpflow1 -p svpflow2
 lib="${out}/host-motion/release"

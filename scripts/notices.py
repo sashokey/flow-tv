@@ -10,6 +10,7 @@ from validation import array, read_json, record, text, toml
 
 from inputs import ROOT, LOCK, check, engine_source
 import decoder
+import edits
 
 FILES = {
     "osvp": ["LICENSE"],
@@ -110,7 +111,7 @@ def freetype_credit(out: Path) -> str:
 
 def write_summary(out: Path, folder: Path) -> None:
     project = record(toml(verified_text(out, "src/osvp/pyproject.toml"))["project"])
-    sources = {key: LOCK["archives"][key] for key in LOCK["sources"]}
+    sources = {key: LOCK["archives"][key] for key in [*LOCK["sources"], "glad"]}
     (folder / "sources.json").write_text(json.dumps(sources, indent=2) + "\n")
     authors = [text(record(author)["name"]) for author in array(project["authors"])]
     lines = [" | ".join([text(project["name"]), *authors, text(project["license"])]), freetype_credit(out)]
@@ -161,6 +162,32 @@ def decoder_materials(out: Path, notices: Path, relink: Path) -> None:
     (notices / "ffmpeg/CHANGES").write_text(json.dumps(changes, indent=2) + "\n")
 
 
+def dependency_materials(out: Path, notices: Path, relink: Path) -> None:
+    edits.verify(out, True)
+    material(out, "tools/python/glad2-2.0.8.dist-info/LICENSE", notices / "glad/LICENSE")
+    changes: list[dict[str, str]] = []
+    for relative, edit in edits.EDITS.items():
+        name, path = relative.split("/", 1)
+        if name in edits.PYTHON:
+            continue
+        row = LOCK["archives"][name]
+        original = LOCK["materials"]["src/" + relative]
+        after = LOCK["patchOutputs"]["adjusted/" + relative]
+        entry = dict(dependency=name, path=path, before=original, after=after,
+                     revision=row["revision"], operation="modified", by="Flow TV", patch=str(edits.script(edit)))
+        changes.append(entry)
+        target = relink / "modified/dependencies" / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        marker = json.dumps(json.dumps(entry, sort_keys=True))
+        prefix = "#![doc = " + marker + "]" if target.suffix == ".rs" else "#define FLOWTV_SOURCE " + marker
+        if target.suffix in (".py", ".build"):
+            prefix = "# " + marker
+        target.write_bytes(prefix.encode() + b"\n" + edits.destination(out, relative).read_bytes())
+    summary = json.dumps(changes, indent=2) + "\n"
+    (notices / "dependency-changes.json").write_text(summary)
+    (relink / "modified/dependencies/CHANGES").write_text(summary)
+
+
 def prepare(out: Path) -> None:
     notices, relink = out / "notices", out / "relink"
     if notices.exists() or relink.exists():
@@ -178,6 +205,7 @@ def prepare(out: Path) -> None:
     runtime_files(out, notices / "rust", "tools/share/doc/rust/")
     write_changes(out, notices, relink)
     decoder_materials(out, notices, relink)
+    dependency_materials(out, notices, relink)
     write_summary(out, notices)
     for file in sorted((out / "prefix/lib").glob("*.a")):
         with file.open("rb") as stream:

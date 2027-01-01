@@ -2,7 +2,8 @@ set -euo pipefail
 export PYTHONWARNINGS=error
 . "$(dirname "$0")/native-env.sh" "$1"
 python3 -B -Werror "${root}/scripts/quality.py" "${out}" toolchain
-src="${out}/src"
+python3 -B -Werror "${root}/scripts/edits.py" "${out}" verify
+src="${out}/adjusted"
 build="${out}/native"
 mkdir -p "${build}" "${out}/stock" "${out}/dist" "${prefix}"
 jobs=${FLOW_JOBS:-6}
@@ -11,7 +12,7 @@ relocate_metadata() {
         sed -i '' "s|^prefix=/prefix$|prefix=\${pcfiledir}/../..|" "${metadata}"
     done
 }
-meson setup "${build}/pkgconf" "${src}/pkgconf" --prefix="${out}/tools" --default-library=static --buildtype=release --wrap-mode=nofallback
+meson setup --fatal-meson-warnings "${build}/pkgconf" "${src}/pkgconf" --prefix="${out}/tools" --default-library=static --buildtype=release --wrap-mode=nofallback
 ninja -C "${build}/pkgconf" -j "${jobs}" install
 
 (
@@ -21,15 +22,16 @@ ninja -C "${build}/pkgconf" -j "${jobs}" install
         no-module no-dso no-docs --prefix=/prefix --libdir=lib
     grep -Fx 'CPPFLAGS=-D__ANDROID_API__=34' Makefile >/dev/null
     grep -Fx "CC=\$(CROSS_COMPILE)armv7a-linux-androideabi34-clang" Makefile >/dev/null
-    make -j"${jobs}" CPPFLAGS= build_libs
-    make CPPFLAGS= install_dev DESTDIR="${out}"
+    python3 -B -Werror "${root}/scripts/edits.py" "${out}" verify
+    make -j"${jobs}" CPPFLAGS= ARFLAGS=rcs build_libs
+    make CPPFLAGS= ARFLAGS=rcs install_dev DESTDIR="${out}"
     relocate_metadata
 )
 
 (
     mkdir "${build}/ffmpeg"
     cd "${build}/ffmpeg"
-    ../../src/ffmpeg/configure --prefix=/prefix --enable-cross-compile --target-os=android --arch=arm \
+    ../../adjusted/ffmpeg/configure --prefix=/prefix --enable-cross-compile --target-os=android --arch=arm \
         --cpu=armv7-a --cc="${target}-clang" --cxx="${target}-clang++" --ar=llvm-ar --nm=llvm-nm \
         --ranlib=llvm-ranlib --strip=llvm-strip --enable-pic --enable-neon --extra-cflags="-mfpu=neon -fPIC" \
         --disable-programs --disable-doc --disable-debug --disable-avdevice --enable-network --enable-openssl \
@@ -43,6 +45,7 @@ ninja -C "${build}/pkgconf" -j "${jobs}" install
         --enable-encoder=pcm_s16le,png,ass,srt,webvtt,mjpeg,rawvideo \
         --enable-filter=abuffer,abuffersink,buffer,buffersink,aresample,aformat,format,scale,pad,crop,transpose,hflip,vflip,volume,atempo,pan,anull,null \
         --enable-bsf=hevc_mp4toannexb,h264_mp4toannexb,extract_extradata
+    python3 -B -Werror "${root}/scripts/edits.py" "${out}" verify
     make -j"${jobs}"
     make install DESTDIR="${out}"
     relocate_metadata
@@ -74,8 +77,12 @@ cd "${build}"
 build_library() {
     local package=$1
     shift
-    meson setup "${build}/${package}" "${src}/${package}" --cross-file=arm.ini --prefix=/prefix \
+    python3 -B -Werror "${root}/scripts/edits.py" "${out}" verify
+    meson setup --fatal-meson-warnings "${build}/${package}" "${src}/${package}" --cross-file=arm.ini --prefix=/prefix \
         --libdir=lib --buildtype=release --default-library=static --auto-features=disabled --wrap-mode=nofallback "$@"
+    if [[ "${package}" == harfbuzz || "${package}" == placebo ]]; then
+        python3 -B -Werror "${root}/scripts/edits.py" "${out}" headers "${package}"
+    fi
     DESTDIR="${out}" ninja -C "${build}/${package}" -j "${jobs}" install
     relocate_metadata
 }
@@ -83,7 +90,7 @@ build_library freetype -Dharfbuzz=disabled -Dzlib=internal
 build_library fribidi -Ddocs=false -Dbin=false -Dtests=false
 build_library harfbuzz -Dfreetype=enabled -Dtests=disabled -Dutilities=disabled -Dsubset=disabled -Draster=disabled -Dvector=disabled -Dgpu=disabled
 build_library ass -Drequire-system-font-provider=false
-build_library placebo -Ddemos=false
+build_library placebo -Ddemos=false -Dopengl=enabled
 build_library mpv -Dcplayer=false -Dlibmpv=true -Dgl=disabled -Dgpl=false -Daudiotrack=enabled -Daaudio=enabled -Diconv=enabled -Dbuild-date=false
 
 pkgconf --libs --static mpv > "${build}/mpv.libs"

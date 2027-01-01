@@ -13,6 +13,8 @@ FLOW_GLES="${out}/port/engine/crates/svpflow2/src/gles.rs" rustc --edition=2024 
 python3 -B -Werror -m unittest discover -s "${root}/tests" -p test_patches.py
 python3 -B -Werror "${root}/tests/check_patch_workflow.py" "${FLOW_CACHE:-${out}/archives}/osvp.tar.gz"
 python3 -B -Werror "${root}/tests/deps/test_inputs.py"
+python3 -B -Werror "${root}/tests/deps/test_diagnostics.py"
+python3 -B -Werror "${root}/tests/deps/test_edits.py" "${out}"
 python3 -B -Werror "${root}/tests/deps/check.py" "${out}"
 python3 -B -Werror "${root}/scripts/decoder.py" "${out}" verify
 python3 -B -Werror "${root}/tests/deps/test_decoder.py" "${out}"

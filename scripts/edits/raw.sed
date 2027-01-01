@@ -1,0 +1,4 @@
+106i\
+#if CONFIG_DATA_DEMUXER
+115a\
+#endif

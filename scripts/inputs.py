@@ -134,8 +134,9 @@ def archive(cache: Path, item: Archive) -> Path:
     if not target.exists():
         with tempfile.TemporaryDirectory(dir=cache) as tmp:
             part = Path(tmp) / "download"
+            anonymous = ["--oauth2-bearer", "QQ=="] if item["url"].startswith("https://ghcr.io/v2/homebrew/core/ragel/") else []
             subprocess.run(["curl", "-qfsSL", "--proto", "=https", "--retry", "3",
-                            item["url"], "-o", part], check=True)
+                            *anonymous, item["url"], "-o", part], check=True)
             check(part, item["sha256"])
             part.replace(target)
     check(target, item["sha256"])
@@ -213,7 +214,14 @@ def provision(files: dict[str, Path], tools: Path) -> None:
             unpack(files[name], installer)
             subprocess.run(["bash", "install.sh", "--disable-ldconfig", "--prefix=" + str(tools)],
                            cwd=installer, check=True)
-    for name in ["jinja2", "markupsafe", "meson"]:
+    with tempfile.TemporaryDirectory(dir=tools) as tmp:
+        ragel = Path(tmp) / "ragel"
+        unpack(files["ragel"], ragel)
+        generator = ragel / LOCK["tools"]["ragel"] / "bin/ragel"
+        check(generator, LOCK["nativeFiles"]["bin/ragel"])
+        shutil.copyfile(generator, tools / "bin/ragel")
+        (tools / "bin/ragel").chmod(0o755)
+    for name in ["jinja2", "markupsafe", "meson", "glad"]:
         inspect_zip(files[name])
         with zipfile.ZipFile(files[name]) as wheel:
             wheel.extractall(tools / "python")

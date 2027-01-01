@@ -1,0 +1,8 @@
+222i\
+#if CONFIG_TEXT_ENCODER
+225a\
+#endif
+272i\
+#if CONFIG_TEXT_ENCODER
+276a\
+#endif
