@@ -143,7 +143,7 @@ func unchanged(f *os.File, initial os.FileInfo) bool {
 	if !first || !second || a == nil || b == nil {
 		return false
 	}
-	return a.Size == b.Size && a.Mtimespec == b.Mtimespec && a.Ctimespec == b.Ctimespec
+	return a.Size == b.Size && a.Mtimespec == b.Mtimespec
 }
 func (m *movies) publish(ctx context.Context, session *offer.Session, control *remote.Control) error {
 	m.mu.Lock()

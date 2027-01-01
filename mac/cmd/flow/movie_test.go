@@ -200,6 +200,21 @@ func TestFailedEnrollmentNotSaved(t *testing.T) {
 		t.Fatal("not saved")
 	}
 }
+func TestMetadataWhilePairing(t *testing.T) {
+	uri := movie(t)
+	launched := false
+	m := &movies{prepare: func(context.Context) error {
+		return os.Chmod(uri.Path, 0400)
+	}, launch: func(_ context.Context, file *os.File, _ os.FileInfo) error {
+		launched = true
+		return file.Close()
+	}}
+	defer m.stop()
+	if err := m.OpenMovie(context.Background(), uri); err != nil || !launched {
+		t.Fatal("metadata prevented playback", err)
+	}
+}
+
 func TestFileChangedWhilePairing(t *testing.T) {
 	for _, replace := range []bool{false, true} {
 		uri := movie(t)

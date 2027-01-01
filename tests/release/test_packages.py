@@ -34,7 +34,7 @@ def check_identity(actual: str, expected: str) -> None:
 
 class Packages(unittest.TestCase):
     def test_signed_app(self) -> None:
-        for bundle, version in ((APP,"1.13.2"), (ACTION,"1.13.1")):
+        for bundle, version in ((APP,"1.14.1"), (ACTION,"1.13.1")):
             self.assertTrue(bundle.is_dir())
             check_version(plist((bundle/"Contents/Info.plist").read_bytes()),version)
             execute("codesign","--verify","--deep","--strict",bundle)

@@ -20,10 +20,10 @@ type Window struct {
 	Offsets    [6]int64
 }
 type fileID struct {
-	device            int32
-	inode             uint64
-	length            int64
-	modified, changed syscall.Timespec
+	device   int32
+	inode    uint64
+	length   int64
+	modified syscall.Timespec
 }
 type original struct {
 	file     *os.File
@@ -50,7 +50,7 @@ func identify(file *os.File) (fileID, error) {
 	if !ok || s == nil {
 		return fileID{}, errSource
 	}
-	return fileID{s.Dev, s.Ino, s.Size, s.Mtimespec, s.Ctimespec}, nil
+	return fileID{s.Dev, s.Ino, s.Size, s.Mtimespec}, nil
 }
 
 func (o *original) unchanged() bool {
@@ -93,7 +93,7 @@ func inspectSelected(ctx context.Context, file *os.File, w Window, initial os.Fi
 	if !ok || st == nil {
 		return nil, errSource
 	}
-	if id != (fileID{st.Dev, st.Ino, st.Size, st.Mtimespec, st.Ctimespec}) {
+	if id != (fileID{st.Dev, st.Ino, st.Size, st.Mtimespec}) {
 		return nil, errSource
 	}
 	offsets, e := w.offsets(id.length)

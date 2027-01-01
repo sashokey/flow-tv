@@ -230,6 +230,38 @@ func TestStartupTracksOnlyAuthorizedTraffic(t *testing.T) {
 	check(true, 65552)
 }
 
+func TestMetadataBeforeInspection(t *testing.T) {
+	f, _ := video(t)
+	defer checkClose(t, f)
+	initial, err := f.Stat()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Chmod(f.Name(), 0400); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = inspectSelected(context.Background(), f, Window{}, initial); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestMetadataDuringPlayback(t *testing.T) {
+	f, data := video(t)
+	session, client := fixture(t, context.Background(), f)
+	uri := session.base() + session.resource[len(session.host.path()):]
+	tag := session.source.etag()
+	checkRange(t, client, uri, tag, 0, 65535, 206, data)
+	if err := os.Chmod(f.Name(), 0640); err != nil {
+		t.Fatal(err)
+	}
+	checkRange(t, client, uri, tag, 65536, 131071, 206, data)
+	data[90000] ^= 1
+	if err := os.WriteFile(f.Name(), data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	checkRange(t, client, uri, tag, 0, 65535, 412, nil)
+}
+
 func TestVersionIsScopedToOneOffer(t *testing.T) {
 	f, data := video(t)
 	defer checkClose(t, f)
