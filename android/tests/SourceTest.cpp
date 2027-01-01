@@ -1,4 +1,4 @@
-#include "../native/source.h"
+#include "../native/movie.h"
 #include "../native/foreign.h"
 #include <algorithm>
 #include <cassert>
@@ -112,6 +112,51 @@ extern "C" unsigned char* SHA256(const unsigned char* data,size_t count,unsigned
     return digest;
 }
 
+struct mpv_handle {
+    std::map<std::string,std::string> options;
+};
+
+static mpv_handle player;
+
+extern "C" mpv_handle* mpv_create(){
+    player.options.clear();
+    return &player;
+}
+
+extern "C" void mpv_terminate_destroy(mpv_handle*){}
+extern "C" int mpv_initialize(mpv_handle*){return 0;}
+extern "C" int mpv_observe_property(mpv_handle*,uint64_t,const char*,mpv_format){return 0;}
+extern "C" int mpv_command(mpv_handle*,const char**){return 0;}
+extern "C" int mpv_set_option_string(mpv_handle* handle,const char* name,const char* value){
+    handle->options[name]=value;
+    return 0;
+}
+
+static bool survivesNetworkSlowdown(){
+    VerifiedSource source(nullptr,nullptr);
+    source.url=uri;
+    source.ca="sender.pem";
+    source.sha=tag;
+    Movie movie;
+    movie.openPaused(nullptr,-1,0,source);
+    const auto& options=player.options;
+    assert(options.at("cache")=="yes"&&options.at("cache-pause-initial")=="yes");
+    const auto& limit=options.at("demuxer-max-bytes");
+    assert(limit.ends_with("MiB"));
+    const auto capacity=std::stoll(limit)*1024*1024;
+    assert(capacity<=80*1024*1024);
+    constexpr int64_t playback=23000000/8;
+    constexpr int64_t incoming=6600000/8;
+    const auto ready=std::stod(options.at("cache-pause-wait"));
+    assert(ready>0&&ready<=6.5);
+    int64_t reserve=std::min<int64_t>(capacity,std::stoll(options.at("cache-secs"))*playback);
+    for(int second=0;second<14;++second){
+        reserve+=incoming-playback;
+        if(reserve<=0)return false;
+    }
+    return true;
+}
+
 static bool verify(Fault fault,int error=0,bool persistent=false) {
     calls=Requests{};
     calls.fault=fault;
@@ -139,6 +184,7 @@ static bool verify(Fault fault,int error=0,bool persistent=false) {
 }
 
 int main() {
+    if(!survivesNetworkSlowdown())return 16;
     const std::vector<int64_t> normal{0,block,2*block,3*block,4*block,5*block};
     const std::vector<int64_t> recovered{0,block,2*block,2*block,3*block,4*block,5*block};
     if(!verify(Fault::None)||calls.offsets!=normal)return 1;

@@ -20,7 +20,7 @@ class Movie {
     }
     void networkOptions(const VerifiedSource& source){
         option("demuxer-readahead-secs","4");
-        option("cache-secs","8");
+        option("cache-secs","24");
         option("cache-pause-initial","yes");
         option("cache-pause-wait","6.5");
         option("tls-verify","yes");
