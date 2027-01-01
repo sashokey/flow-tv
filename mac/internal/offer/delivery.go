@@ -110,7 +110,23 @@ func (s *Session) shutdown(cause error) {
 		close(s.closed)
 	})
 }
-func (s *Session) renew() { s.lease.Store(time.Now().Add(90 * time.Second).UnixNano()) }
+
+const playbackGrace = 15 * time.Minute
+
+func (s *Session) renew() {
+	limit := 90 * time.Second
+	select {
+	case <-s.Opened():
+		limit = playbackGrace
+	default:
+	}
+	next := time.Now().Add(limit).UnixNano()
+	for previous := s.lease.Load(); next > previous; previous = s.lease.Load() {
+		if s.lease.CompareAndSwap(previous, next) {
+			return
+		}
+	}
+}
 func (s *Session) manage(ctx context.Context, done <-chan error) {
 	check := time.NewTicker(5 * time.Second)
 	defer check.Stop()

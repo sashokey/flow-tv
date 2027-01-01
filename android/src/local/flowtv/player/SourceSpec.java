@@ -13,6 +13,7 @@ import java.security.GeneralSecurityException;
 import java.util.Base64;
 import java.util.StringJoiner;
 import java.util.concurrent.TimeUnit;
+import java.util.function.LongSupplier;
 
 final class SourceSpec implements AutoCloseable {
     static final long HEARTBEAT_MS = TimeUnit.SECONDS.toMillis(20);
@@ -32,14 +33,37 @@ final class SourceSpec implements AutoCloseable {
 
     static final class Lease {
         private static final long GRACE = TimeUnit.SECONDS.toNanos(60);
+        private static final long PAUSE_GRACE = TimeUnit.MINUTES.toNanos(14);
         private long confirmed;
+        private boolean paused;
+        private boolean resuming;
+        private boolean interrupted;
+        private long pausedAt;
 
         Lease(long now) { confirmed = now; }
+        synchronized boolean pause(boolean value,long now) {
+            if (paused == value) return false;
+            paused = value;
+            if (value) {
+                pausedAt = now;
+                return false;
+            }
+            boolean reopen = interrupted || now-pausedAt >= TimeUnit.MILLISECONDS.toNanos(HEARTBEAT_MS);
+            interrupted = false;
+            resuming = reopen;
+            return reopen;
+        }
+        synchronized long recoveryMillis(long now) {
+            return Math.max(0L,TimeUnit.NANOSECONDS.toMillis(PAUSE_GRACE - (now-confirmed)));
+        }
         synchronized void confirm(long now) {
+            resuming = false;
             if (now-confirmed > 0) confirmed = now;
         }
         synchronized boolean expired(IOException error,long now) {
-            return !Exchange.transientFailure(error) || now-confirmed>=GRACE;
+            if (paused) interrupted = true;
+            long limit = paused || resuming ? PAUSE_GRACE : GRACE;
+            return !Exchange.transientFailure(error) || now-confirmed>=limit;
         }
         synchronized long verificationTime(long now,long startupRemaining) {
             long leaseRemaining = TimeUnit.NANOSECONDS.toMillis(GRACE - (now-confirmed));
@@ -145,12 +169,22 @@ final class SourceSpec implements AutoCloseable {
     }
 
     void checkSender(RemoteRequest request,StartReceipt receipt) throws IOException, GeneralSecurityException {
-        request.fetch(() -> lease.verificationTime(System.nanoTime(),receipt.remaining()),attempt -> {
+        awaitPlayback(request,() -> lease.verificationTime(System.nanoTime(),receipt.remaining()));
+    }
+
+    private void awaitPlayback(RemoteRequest request,LongSupplier remaining) throws IOException,GeneralSecurityException {
+        request.fetch(remaining,attempt -> {
             Exchange.Reply result = signal(launch,resource + "/heartbeat",request,null);
             if (!result.opened()) throw new IOException("playback pending");
             return result;
         });
         lease.confirm(System.nanoTime());
+    }
+
+    boolean pause(boolean value) { return lease.pause(value,System.nanoTime()); }
+
+    void reconnect(RemoteRequest request) throws IOException,GeneralSecurityException {
+        awaitPlayback(request,() -> lease.recoveryMillis(System.nanoTime()));
     }
 
     void heartbeat(RemoteRequest request,StartReceipt receipt) throws IOException, GeneralSecurityException {

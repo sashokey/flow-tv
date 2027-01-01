@@ -87,6 +87,9 @@ func (ep *endpoint) serve(ctx context.Context, handle http.HandlerFunc) <-chan e
 			}
 			handle(w, r)
 		})}
+	if ep.Kind == Play {
+		ep.server.IdleTimeout = playbackGrace
+	}
 	socket := tls.NewListener(ep.listener, &tls.Config{Certificates: []tls.Certificate{ep.cert}, MinVersion: tls.VersionTLS12})
 	go func() { done <- ep.server.Serve(socket) }()
 	return done

@@ -116,6 +116,8 @@ class Receive {
         },()->outcome.add("failed"));
         String resultName=outcome.poll(12,TimeUnit.SECONDS);
         if(resultName==null)throw new AssertionError();
+        if ("start".equals(command) && "started".equals(resultName))
+            source.reconnect(new RemoteRequest(timer));
         System.out.println(resultName);
     }
 }

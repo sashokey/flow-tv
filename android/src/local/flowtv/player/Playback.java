@@ -123,16 +123,33 @@ final class Playback implements SurfaceHolder.Callback {
 
     private boolean retryStream(int id) {
         if (!life.current(id)) return false;
+        if (paused && Player.started(id)) return life.defer(id);
         long delay = life.retryDelay(id,Player.started(id) ? Player.position() : resume);
         if (delay == 0) return false;
         ui.removeCallbacks(callbacks().tick());
         updateLoader(Buffering.State.STARTING);
-        ui.postDelayed(() -> {
-            if (!life.restart(id)) return;
-            cancel();
-            start();
-        },delay);
+        ui.postDelayed(() -> restartStream(id),delay);
         return true;
+    }
+
+    private void restartStream(int id) {
+        if (paused && Player.started(id) && life.defer(id)) {
+            updateLoader(Buffering.State.PAUSED);
+            ui.removeCallbacks(callbacks().tick());
+            ui.post(callbacks().tick());
+            return;
+        }
+        if (!life.restart(id)) return;
+        cancel();
+        start();
+    }
+
+    private void setPaused(boolean value) {
+        paused = value;
+        MovieFile source = selected;
+        boolean reopen = source != null && source.pause(value);
+        if (!value && (life.deferred(key) || (reopen && Player.started(key)))) restartStream(key);
+        else Player.pause(value);
     }
 
     private void release() {
@@ -171,7 +188,7 @@ final class Playback implements SurfaceHolder.Callback {
         life.visible(visible);
         if (visible) start();
         else {
-            if (selected != null) paused = true;
+            if (selected != null) setPaused(true);
             cancel();
         }
     }
@@ -259,8 +276,7 @@ final class Playback implements SurfaceHolder.Callback {
             case TOGGLE:
             case PLAY:
             case PAUSE:
-                paused = command == PlaybackControls.Command.TOGGLE ? !paused : command == PlaybackControls.Command.PAUSE;
-                Player.pause(paused);
+                setPaused(command == PlaybackControls.Command.TOGGLE ? !paused : command == PlaybackControls.Command.PAUSE);
                 if (paused && Player.started(key)) updateLoader(Buffering.State.PAUSED);
                 break;
             case STOP:

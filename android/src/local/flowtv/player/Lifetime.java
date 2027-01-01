@@ -11,6 +11,7 @@ final class Lifetime {
     private static final int MAX_RESTARTS = 3;
     private static final long RECOVERED_US = 10000000;
     private int restarts;
+    private int deferred;
     private long checkpoint;
 
     void replace() {
@@ -48,6 +49,14 @@ final class Lifetime {
         restarts++;
         return delay;
     }
+
+    boolean defer(int id) {
+        if (!current(id)) return false;
+        deferred = id;
+        return true;
+    }
+
+    boolean deferred(int id) { return current(id) && deferred == id; }
 
     boolean restart(int id) {
         if (!current(id)) return false;

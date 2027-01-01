@@ -19,12 +19,13 @@ final class MovieFile implements Closeable {
     private final byte @Nullable [] proof;
     private final StartReceipt receipt = new StartReceipt(SystemClock::elapsedRealtime);
     private @Nullable ParcelFileDescriptor fd;
-    private @Nullable SourceSpec remote;
+    private volatile @Nullable SourceSpec remote;
     private @Nullable ScheduledFuture<?> lease;
     private @Nullable RemoteRequest heartbeat;
     private @Nullable RemoteRequest verification;
     private @Nullable RemoteRequest announcement;
     private boolean released;
+    private boolean paused;
 
     MovieFile(Uri uri) {
         if (!"content".equals(uri.getScheme())) throw new SecurityException();
@@ -42,7 +43,9 @@ final class MovieFile implements Closeable {
 
     void open(Context context, ScheduledExecutorService timer, RemoteRequest request, Runnable lost)
             throws IOException, GeneralSecurityException {
-        if (launch != null && remote == null) {
+        SourceSpec existing = remote;
+        if (existing != null && receipt.firstFrameDeadline() == 0) existing.reconnect(request);
+        if (launch != null && existing == null) {
             if (proof == null) throw new SecurityException();
             SourceSpec source = SourceSpec.resolve(launch,proof,context.getCacheDir(),request,receipt);
             remote = source;
@@ -63,9 +66,16 @@ final class MovieFile implements Closeable {
             receipt.start(executor,() -> source.checkSender(request,receipt),() -> source.started(start,receipt),lost);
     }
 
+    synchronized boolean pause(boolean value) {
+        paused = value;
+        SourceSpec source = remote;
+        return source != null && source.pause(value);
+    }
+
     private synchronized void keepAlive(SourceSpec source,ScheduledExecutorService timer,
                                         RemoteRequest request,Runnable lost) {
         if (released) return;
+        source.pause(paused);
         heartbeat = request;
         verification = request.independent();
         announcement = request.independent();
@@ -96,7 +106,8 @@ final class MovieFile implements Closeable {
     @Nullable SourceSpec network() { return remote; }
 
     @Nullable Closeable notification(RemoteRequest reply) {
-        return remote == null ? null : remote.notification(reply);
+        SourceSpec source = remote;
+        return source == null ? null : source.notification(reply);
     }
 
     @Override public void close() throws IOException {
