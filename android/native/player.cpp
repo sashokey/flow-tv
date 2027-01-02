@@ -16,6 +16,8 @@ struct Commands {
     std::atomic<int> frames{0};
     std::atomic<int64_t> position{0},duration{0},seek{-1};
     std::atomic<int> pause{-1};
+    std::atomic<int64_t> audio{0};
+    Catalog catalog;
     std::atomic<bool> buffering{true};
     std::atomic<bool> started{false};
     void select(int key){
@@ -26,6 +28,8 @@ struct Commands {
         callback=key;
         frames=0;
         seek=-1;
+        audio=0;
+        catalog={};
         pause=-1;
         position=0;
         duration=0;
@@ -75,6 +79,24 @@ extern "C" JNIEXPORT void JNICALL API(pause)(JNIEnv*,jclass,jboolean value){
 }
 extern "C" JNIEXPORT void JNICALL API(seek)(JNIEnv*,jclass,jlong target){
     commands.seek=target;
+    commands.changed.notify_one();
+}
+
+extern "C" JNIEXPORT jint JNICALL API(menus)(JNIEnv*,jclass){
+    std::lock_guard lock(commands.guard);
+    return (commands.catalog.chapters.empty()?0:1)|(commands.catalog.audio.empty()?0:2);
+}
+extern "C" JNIEXPORT jbyteArray JNICALL API(options)(JNIEnv* env,jclass,jboolean chapters){
+    std::lock_guard lock(commands.guard);
+    const auto& menu=chapters?commands.catalog.chapters:commands.catalog.audio;
+    if(menu.size()>INT32_MAX)return env->NewByteArray(0);
+    jsize size=jsize(menu.size());
+    auto data=env->NewByteArray(size);
+    if(data&&size>0)env->SetByteArrayRegion(data,0,size,reinterpret_cast<const jbyte*>(menu.data()));
+    return data;
+}
+extern "C" JNIEXPORT void JNICALL API(audio)(JNIEnv*,jclass,jlong id){
+    commands.audio=id;
     commands.changed.notify_one();
 }
 
@@ -205,6 +227,7 @@ class PlaybackSession {
             pause=commands.pause.exchange(-1);
             seek=commands.seek.exchange(-1);
         }
+        if(auto track=commands.audio.exchange(0))movie.selectAudio(track);
         if(pause>=0)setPaused(pause==1);
         if(seek>=0)timeline.request(seek);
         if(auto target=timeline.takeRequest(movie.loaded))seekTo(*target);
@@ -322,6 +345,10 @@ class PlaybackSession {
         }
         std::lock_guard lock(commands.guard);
         if(!selected())return;
+        if(movie.catalog.changed){
+            movie.catalog.changed=false;
+            commands.catalog=movie.catalog;
+        }
         commands.position=timeline.position();
         commands.duration=timeline.limit();
         commands.buffering=!received||movie.buffering||timeline.waiting();
@@ -334,7 +361,7 @@ public:
         flow_frame_consumed(false);
         outputGate.detach(key);
     }
-    void open(jobject surface,int fd,int64_t resume,const VerifiedSource& source,bool paused,jobject firstFrame){
+    void open(jobject surface,int fd,int64_t resume,const VerifiedSource& source,bool paused,jobject firstFrame,int channels){
         if(!windowMode)throw std::domain_error("refresh");
         source.verify([this]{return selected()&&view.canStart();});
         if(!selected())return;
@@ -343,7 +370,7 @@ public:
         view.init(surface,activity,key);
         view.setupWarp();
         view.checkStartup();
-        movie.openPaused(view.surface,fd,timeline.position(),source);
+        movie.openPaused(view.surface,fd,timeline.position(),source,channels);
         if(paused){
             timeline.setPaused(true);
             preview=true;
@@ -377,13 +404,13 @@ public:
 };
 
 extern "C" JNIEXPORT jint JNICALL API(play)(JNIEnv* env,jclass activity,jint key,jobject surface,
-        jint fd,jobject mode,jlong start,jobject remote,jboolean paused,jlong firstFrameDeadline,jobject firstFrame){
+        jint fd,jobject mode,jlong start,jobject remote,jboolean paused,jlong firstFrameDeadline,jobject firstFrame,jint channels){
     std::lock_guard lock(playbackOwner);
     if(key!=commands.ticket)return 0;
     try{
         VerifiedSource source(env,remote);
         PlaybackSession session(env,activity,key,mode,source,firstFrameDeadline);
-        session.open(surface,fd,start,source,paused,firstFrame);
+        session.open(surface,fd,start,source,paused,firstFrame,channels);
         return 0;
     } catch(jthrowable cause){env->Throw(cause);return 1;}
       catch(const InterruptedStream&){return remote?3:1;}

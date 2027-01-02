@@ -23,10 +23,14 @@
 @end
 
 @interface CapturedAction : Action
-@property (nonatomic,strong) NSMutableArray<NSURL *> *opened;
+@property (nonatomic,strong) NSArray<NSURL *> *opened;
+@property (nonatomic) int count;
 @end
 @implementation CapturedAction
-- (void)open:(NSURL *)url context:(NSExtensionContext *)context { if (url) [self.opened addObject:url]; }
+- (void)open:(NSArray<NSURL *> *)urls context:(NSExtensionContext *)context {
+    self.opened = urls;
+    ++self.count;
+}
 @end
 
 static int testProviderCallbacks(NSURL *movie) {
@@ -38,15 +42,25 @@ static int testProviderCallbacks(NSURL *movie) {
     FinderContext *context = [FinderContext new];
     context.items = @[item];
     CapturedAction *action = [CapturedAction new];
-    action.opened = [NSMutableArray array];
     [action beginRequestWithExtensionContext:context];
     [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
-    if (action.opened.count != 1 || ![action.opened.firstObject isEqual:movie]) return 10;
+    if (action.count != 1 || action.opened.count != 1 || ![action.opened.firstObject isEqual:movie]) return 10;
     FinderContext *multiple = [FinderContext new];
-    multiple.items = @[item,item];
+    FinderProvider *second = [FinderProvider new];
+    second.selection = [movie.URLByDeletingLastPathComponent URLByAppendingPathComponent:@"Episode 2.mkv"];
+    [second registerObject:second.selection visibility:NSItemProviderRepresentationVisibilityAll];
+    NSExtensionItem *more = [NSExtensionItem new];
+    more.attachments = @[second,provider];
+    multiple.items = @[item,more];
     CapturedAction *other = [CapturedAction new];
     [other beginRequestWithExtensionContext:multiple];
-    if (multiple.errors != 1) return 11;
+    [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
+    if (other.count != 1 || multiple.errors || other.opened.count != 3 ||
+        ![other.opened containsObject:second.selection] || ![other.opened containsObject:movie]) return 11;
+    second.selection = nil;
+    [other beginRequestWithExtensionContext:multiple];
+    [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
+    if (other.count != 1 || multiple.errors != 1) return 12;
     return 0;
 }
 
@@ -55,17 +69,17 @@ int main(void) {
         NSArray<NSString *> *arguments = NSProcessInfo.processInfo.arguments;
         if (arguments.count != 2) return 1;
         NSURL *movie = [NSURL fileURLWithPath:arguments[1]];
-        NSCAssert([selectedMovie(@[movie]) isEqual:movie], @"testOneLocalMovie");
-        NSCAssert(!selectedMovie(@[]), @"testEmpty");
-        NSCAssert(!selectedMovie(@[movie, movie]), @"testMultiple");
+        NSCAssert([selectedMovies(@[movie]) isEqual:@[movie]], @"testOneLocalMovie");
+        NSCAssert(!selectedMovies(@[]), @"testEmpty");
+        NSCAssert(selectedMovies(@[movie, movie]).count == 2, @"testMultiple");
         NSURL *missing = [movie URLByAppendingPathExtension:@"missing"];
         NSURL *folder = movie.URLByDeletingLastPathComponent;
         NSURL *remote = [NSURL URLWithString:@"https://invalid.invalid/test.mkv"];
         if (!missing || !folder || !remote) return 1;
-        NSCAssert(!selectedMovie(@[missing]), @"testMissing");
-        NSCAssert(!selectedMovie(@[folder]), @"testFolder");
-        NSCAssert(!selectedMovie(@[remote]), @"testRemote");
-        NSCAssert(!selectedMovie(@[NSNull.null]), @"testInvalidProvider");
+        NSCAssert(!selectedMovies(@[missing]), @"testMissing");
+        NSCAssert(!selectedMovies(@[movie, folder]), @"testFolder");
+        NSCAssert(!selectedMovies(@[remote]), @"testRemote");
+        NSCAssert(!selectedMovies(@[NSNull.null]), @"testInvalidProvider");
         return testProviderCallbacks(movie);
     }
 }

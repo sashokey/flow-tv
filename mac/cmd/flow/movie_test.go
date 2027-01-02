@@ -22,21 +22,41 @@ func movie(t *testing.T) *url.URL {
 	return &url.URL{Scheme: "file", Path: p}
 }
 func TestInvalidSelectionNeverStartsSession(t *testing.T) {
-	m := &movies{launch: func(context.Context, *os.File, os.FileInfo) error { t.Fatal("opened invalid file"); return nil }}
+	m := &movies{launch: func(context.Context, *os.File, os.FileInfo) (playback, error) {
+		t.Fatal("opened invalid file")
+		return nil, errInvalidFile
+	}}
 	for _, uri := range []*url.URL{nil, {Scheme: "https", Host: "example.invalid", Path: "/x"}, {Scheme: "file", Path: t.TempDir()}, {Scheme: "file", Host: "foreign", Path: "/x"}, {Scheme: "file", Path: "relative"}, {Scheme: "file", Path: "/missing.mkv"}} {
-		if m.OpenMovie(context.Background(), uri) == nil {
+		if m.OpenMovies(context.Background(), uri) == nil {
 			t.Fatal("invalid selection")
 		}
 	}
 }
+func TestInvalidQueueRejectsWholeSelection(t *testing.T) {
+	valid, invalid := movie(t), movie(t)
+	invalid.Path = filepath.Join(filepath.Dir(invalid.Path), "notes.txt")
+	if err := os.WriteFile(invalid.Path, []byte("notes"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	m := &movies{launch: func(context.Context, *os.File, os.FileInfo) (playback, error) {
+		t.Fatal("unexpected launch")
+		return nil, errInvalidFile
+	}}
+	for _, queue := range [][]*url.URL{nil, {valid, nil}, {valid, invalid}, {valid, {Scheme: "file", Path: t.TempDir()}}} {
+		if err := m.OpenMovies(t.Context(), queue...); !errors.Is(err, errInvalidFile) {
+			t.Fatal("accepted invalid queue", err)
+		}
+	}
+}
+
 func TestActionExitKeepsServerAlive(t *testing.T) {
 	var session context.Context
-	m := &movies{launch: func(ctx context.Context, f *os.File, _ os.FileInfo) error {
+	m := &movies{launch: func(ctx context.Context, f *os.File, _ os.FileInfo) (playback, error) {
 		session = ctx
-		return f.Close()
+		return &endedPlayback{}, f.Close()
 	}}
 	defer m.stop()
-	if err := m.OpenMovie(context.Background(), movie(t)); err != nil {
+	if err := m.OpenMovies(context.Background(), movie(t)); err != nil {
 		t.Fatal(err)
 	}
 	if session.Err() != nil {
@@ -71,14 +91,14 @@ func TestLaunchPanelLifetime(t *testing.T) {
 				}
 				return nil
 			}
-			m.launch = func(ctx context.Context, file *os.File, initial os.FileInfo) error {
+			m.launch = func(ctx context.Context, file *os.File, initial os.FileInfo) (playback, error) {
 				if ended != 0 {
 					t.Fatal("hidden before receiver acknowledgment")
 				}
 				played++
-				return file.Close()
+				return &endedPlayback{}, file.Close()
 			}
-			err := m.OpenMovie(context.Background(), uri)
+			err := m.OpenMovies(context.Background(), uri)
 			if ended != 1 || started != 1 {
 				t.Fatal("orphaned panel")
 			}
@@ -119,8 +139,10 @@ func TestStartupStages(t *testing.T) {
 type endedPlayback struct {
 	opened, done chan struct{}
 	closes       int
+	ended        bool
 }
 
+func (s *endedPlayback) Ended() bool                          { return s.ended }
 func (s *endedPlayback) Opened() <-chan struct{}              { return s.opened }
 func (s *endedPlayback) Done() <-chan struct{}                { return s.done }
 func (s *endedPlayback) Startup() (bool, int64)               { return true, 0 }
@@ -159,7 +181,7 @@ func TestCompletedPlaybackIsNotRetried(t *testing.T) {
 }
 func TestSecondLaunchRevokesFirst(t *testing.T) {
 	var calls []context.Context
-	m := &movies{launch: func(ctx context.Context, f *os.File, _ os.FileInfo) error {
+	m := &movies{launch: func(ctx context.Context, f *os.File, _ os.FileInfo) (playback, error) {
 		defer func() {
 			if err := f.Close(); err != nil {
 				t.Error(err)
@@ -169,11 +191,11 @@ func TestSecondLaunchRevokesFirst(t *testing.T) {
 			t.Fatal("overlap")
 		}
 		calls = append(calls, ctx)
-		return nil
+		return &endedPlayback{}, nil
 	}}
 	defer m.stop()
 	for i := 0; i < 2; i++ {
-		if e := m.OpenMovie(context.Background(), movie(t)); e != nil {
+		if e := m.OpenMovies(context.Background(), movie(t)); e != nil {
 			t.Fatal(e)
 		}
 	}
@@ -185,8 +207,11 @@ func TestCanceledOpen(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Nanosecond)
 	defer cancel()
 	<-ctx.Done()
-	m := &movies{launch: func(context.Context, *os.File, os.FileInfo) error { t.Fatal("canceled selection"); return nil }}
-	if m.OpenMovie(ctx, movie(t)) == nil {
+	m := &movies{launch: func(context.Context, *os.File, os.FileInfo) (playback, error) {
+		t.Fatal("canceled selection")
+		return nil, context.Canceled
+	}}
+	if m.OpenMovies(ctx, movie(t)) == nil {
 		t.Fatal("ignored cancellation")
 	}
 }
@@ -205,12 +230,12 @@ func TestMetadataWhilePairing(t *testing.T) {
 	launched := false
 	m := &movies{prepare: func(context.Context) error {
 		return os.Chmod(uri.Path, 0400)
-	}, launch: func(_ context.Context, file *os.File, _ os.FileInfo) error {
+	}, launch: func(_ context.Context, file *os.File, _ os.FileInfo) (playback, error) {
 		launched = true
-		return file.Close()
+		return &endedPlayback{}, file.Close()
 	}}
 	defer m.stop()
-	if err := m.OpenMovie(context.Background(), uri); err != nil || !launched {
+	if err := m.OpenMovies(context.Background(), uri); err != nil || !launched {
 		t.Fatal("metadata prevented playback", err)
 	}
 }
@@ -225,8 +250,11 @@ func TestFileChangedWhilePairing(t *testing.T) {
 				}
 			}
 			return os.WriteFile(uri.Path, []byte("different"), 0600)
-		}, launch: func(context.Context, *os.File, os.FileInfo) error { t.Fatal("served replacement"); return nil }}
-		if e := m.OpenMovie(context.Background(), uri); !errors.Is(e, errInvalidFile) {
+		}, launch: func(context.Context, *os.File, os.FileInfo) (playback, error) {
+			t.Fatal("served replacement")
+			return nil, errInvalidFile
+		}}
+		if e := m.OpenMovies(context.Background(), uri); !errors.Is(e, errInvalidFile) {
 			t.Fatal("missed changed file")
 		}
 	}
@@ -244,22 +272,22 @@ func TestPendingSelectionSuperseded(t *testing.T) {
 			<-unblock
 		}
 		return nil
-	}, launch: func(ctx context.Context, f *os.File, _ os.FileInfo) error {
+	}, launch: func(ctx context.Context, f *os.File, _ os.FileInfo) (playback, error) {
 		defer func() {
 			if err := f.Close(); err != nil {
 				t.Error(err)
 			}
 		}()
 		calls <- f.Name()
-		return nil
+		return &endedPlayback{}, nil
 	}}
 	defer m.stop()
-	if err := m.OpenMovie(context.Background(), uri); err != nil {
+	if err := m.OpenMovies(context.Background(), uri); err != nil {
 		t.Fatal(err)
 	}
 	<-first
 	latest := movie(t)
-	if err := m.OpenMovie(context.Background(), latest); err != nil {
+	if err := m.OpenMovies(context.Background(), latest); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -279,10 +307,13 @@ func TestPendingSelectionSuperseded(t *testing.T) {
 func TestSameSelectionRepeated(t *testing.T) {
 	uri := movie(t)
 	var n int
-	m := &movies{launch: func(ctx context.Context, f *os.File, _ os.FileInfo) error { n++; return f.Close() }}
+	m := &movies{launch: func(ctx context.Context, f *os.File, _ os.FileInfo) (playback, error) {
+		n++
+		return &endedPlayback{}, f.Close()
+	}}
 	defer m.stop()
 	for range 2 {
-		if e := m.OpenMovie(context.Background(), uri); e != nil {
+		if e := m.OpenMovies(context.Background(), uri); e != nil {
 			t.Fatal(e)
 		}
 	}
@@ -298,15 +329,15 @@ func TestMovieResumesOnlyAfterConfirmedRepair(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			launches := 0
-			m := &movies{launch: func(ctx context.Context, file *os.File, initial os.FileInfo) error {
+			m := &movies{launch: func(ctx context.Context, file *os.File, initial os.FileInfo) (playback, error) {
 				launches++
 				if launches == 1 {
-					return errors.Join(remote.ErrUnpaired, file.Close())
+					return nil, errors.Join(remote.ErrUnpaired, file.Close())
 				}
 				if file.Name() != uri.Path || !unchanged(file, initial) {
 					t.Fatal("resumed the wrong movie")
 				}
-				return file.Close()
+				return &endedPlayback{}, file.Close()
 			}}
 			defer m.stop()
 			m.recover = func(ctx context.Context, problem error) error {
@@ -323,7 +354,7 @@ func TestMovieResumesOnlyAfterConfirmedRepair(t *testing.T) {
 				}
 				return nil
 			}
-			err := m.OpenMovie(ctx, uri)
+			err := m.OpenMovies(ctx, uri)
 			switch outcome {
 			case "confirmed":
 				if err != nil || launches != 2 {
@@ -344,8 +375,11 @@ func TestMovieResumesOnlyAfterConfirmedRepair(t *testing.T) {
 func TestCanceledPairingClosesSelectedFile(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	m := &movies{prepare: func(context.Context) error { cancel(); return nil },
-		launch: func(context.Context, *os.File, os.FileInfo) error { t.Fatal("sent canceled selection"); return nil }}
-	if e := m.OpenMovie(ctx, movie(t)); !errors.Is(e, context.Canceled) {
+		launch: func(context.Context, *os.File, os.FileInfo) (playback, error) {
+			t.Fatal("sent canceled selection")
+			return nil, context.Canceled
+		}}
+	if e := m.OpenMovies(ctx, movie(t)); !errors.Is(e, context.Canceled) {
 		t.Fatal("missed cancellation")
 	}
 }
@@ -392,5 +426,89 @@ func TestRepairDiscardsOnlyPending(t *testing.T) {
 	}
 	if trial.commit() != nil || ready.data[0] != 7 {
 		t.Fatal("replacement failed")
+	}
+}
+
+func TestSelectionAdvancesOnlyAtNaturalEnd(t *testing.T) {
+	for _, outcome := range []string{"ended", "stop", "failure", "replacement", "changed"} {
+		t.Run(outcome, func(t *testing.T) {
+			first, second, other := movie(t), movie(t), movie(t)
+			played := make(chan string, 3)
+			reported := make(chan error, 2)
+			done := make(chan struct{})
+			m := &movies{report: func(err error) { reported <- err }}
+			defer m.stop()
+			m.launch = func(ctx context.Context, file *os.File, initial os.FileInfo) (playback, error) {
+				played <- file.Name()
+				if file.Name() == first.Path && outcome == "failure" {
+					return nil, errors.Join(errLaunch, file.Close())
+				}
+				return &endedPlayback{done: done, ended: outcome != "stop"}, file.Close()
+			}
+			if err := m.OpenMovies(t.Context(), first, second); err != nil {
+				t.Fatal(err)
+			}
+			expect := func(path string) {
+				t.Helper()
+				select {
+				case name := <-played:
+					if name != path {
+						t.Fatal("wrong selection")
+					}
+				case <-time.After(2 * time.Second):
+					t.Fatal("missing launch")
+				}
+			}
+			result := func() error {
+				t.Helper()
+				select {
+				case err := <-reported:
+					return err
+				case <-time.After(2 * time.Second):
+					t.Fatal("selection not released")
+				}
+				return nil
+			}
+			expect(first.Path)
+			switch outcome {
+			case "replacement":
+				if err := m.OpenMovies(t.Context(), other); err != nil {
+					t.Fatal(err)
+				}
+				expect(other.Path)
+			case "changed":
+				if err := os.WriteFile(second.Path, []byte("replacement"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			close(done)
+			err := result()
+			switch outcome {
+			case "ended":
+				if err != nil {
+					t.Fatal(err)
+				}
+				expect(second.Path)
+			case "changed":
+				if !errors.Is(err, errInvalidFile) {
+					t.Fatal("played replaced file", err)
+				}
+			case "failure":
+				if !errors.Is(err, errLaunch) {
+					t.Fatal("lost launch failure", err)
+				}
+			case "replacement":
+				if !errors.Is(errors.Join(err, result()), context.Canceled) {
+					t.Fatal("previous selection still active")
+				}
+			default:
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			if len(played) > 0 {
+				t.Fatal("extra launch")
+			}
+		})
 	}
 }

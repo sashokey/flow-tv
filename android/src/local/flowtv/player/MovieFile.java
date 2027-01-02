@@ -25,6 +25,9 @@ final class MovieFile implements Closeable {
     private @Nullable RemoteRequest verification;
     private @Nullable RemoteRequest announcement;
     private boolean released;
+    private volatile String bookmark = "";
+    private volatile String title = "";
+    private boolean completed;
     private boolean paused;
 
     MovieFile(Uri uri) {
@@ -48,6 +51,8 @@ final class MovieFile implements Closeable {
         if (launch != null && existing == null) {
             if (proof == null) throw new SecurityException();
             SourceSpec source = SourceSpec.resolve(launch,proof,context.getCacheDir(),request,receipt);
+            bookmark = Viewing.key(source.length,source.proof);
+            title = source.title;
             remote = source;
             keepAlive(source,timer,request.independent(),lost);
         }
@@ -55,6 +60,15 @@ final class MovieFile implements Closeable {
             if (fd != null) fd.close();
             fd = context.getContentResolver().openFileDescriptor(local, "r");
             if (fd == null) throw new IOException();
+            bookmark = Viewing.key(fd.getStatSize(),local.toString());
+            String fallback = local.getLastPathSegment();
+            title = fallback == null ? "" : fallback;
+            try (android.database.Cursor cursor = context.getContentResolver().query(local,
+                    new String[]{android.provider.OpenableColumns.DISPLAY_NAME},null,null,null)) {
+                if (cursor != null && cursor.moveToFirst() && !cursor.isNull(0)) title = cursor.getString(0);
+            } catch (RuntimeException unavailable) {
+                title = fallback == null ? "" : fallback;
+            }
         }
     }
 
@@ -101,13 +115,16 @@ final class MovieFile implements Closeable {
         lease = null;
     }
 
+    String bookmark() { return bookmark; }
+    String title() { return title; }
+    void completed() { completed = true; }
     int descriptor() { return fd == null ? -1 : fd.getFd(); }
     long firstFrameDeadline() { return launch == null ? 0 : receipt.firstFrameDeadline(); }
     @Nullable SourceSpec network() { return remote; }
 
     @Nullable Closeable notification(RemoteRequest reply) {
         SourceSpec source = remote;
-        return source == null ? null : source.notification(reply);
+        return source == null ? null : source.notification(reply,completed);
     }
 
     @Override public void close() throws IOException {

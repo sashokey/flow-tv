@@ -5,12 +5,14 @@ import (
 	"crypto"
 	"crypto/hmac"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"io"
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -27,6 +29,7 @@ type Session struct {
 	resource string
 	once     sync.Once
 	closeErr error
+	ended    bool
 	lease    atomic.Int64
 	closed   chan struct{}
 	start    *playbackStart
@@ -103,10 +106,22 @@ func (s *Session) Close() error {
 	s.shutdown(nil)
 	return s.closeErr
 }
+func (s *Session) Ended() bool {
+	select {
+	case <-s.closed:
+		return s.ended
+	default:
+		return false
+	}
+}
 func (s *Session) shutdown(cause error) {
+	s.finish(cause, false)
+}
+func (s *Session) finish(cause error, ended bool) {
 	s.once.Do(func() {
-		s.start.stop()
+		s.start.stop(false)
 		s.closeErr = errors.Join(cause, s.host.close(), s.source.file.Close())
+		s.ended = ended && s.closeErr == nil
 		close(s.closed)
 	})
 }
@@ -186,6 +201,7 @@ func (s *Session) handle(w http.ResponseWriter, r *http.Request) {
 		}
 		meta := append([]byte{1}, s.host.Session[:]...)
 		meta = append(meta, s.source.metadata...)
+		w.Header().Set("Flow-Title", base64.RawURLEncoding.EncodeToString([]byte(filepath.Base(s.source.file.Name()))))
 		w.Header().Set("Flow-Startup-Ms", strconv.FormatInt(budget, 10))
 		w.Header().Set("Content-Type", "application/octet-stream")
 		w.Header().Set("Content-Length", strconv.Itoa(len(meta)))
@@ -195,19 +211,23 @@ func (s *Session) handle(w http.ResponseWriter, r *http.Request) {
 		s.start.metadataSent()
 	case s.resource:
 		s.rangeRead(w, r)
-	case s.resource + "/started", s.resource + "/heartbeat", s.resource + "/stop":
+	case s.resource + "/started", s.resource + "/heartbeat", s.resource + "/stop", s.resource + "/ended":
 		if r.Method != "POST" || r.ContentLength != 0 {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		if r.URL.Path == s.resource+"/stop" {
-			s.start.stop()
+		ended := r.URL.Path == s.resource+"/ended"
+		if ended || r.URL.Path == s.resource+"/stop" {
+			if !s.start.stop(ended) {
+				w.WriteHeader(http.StatusGone)
+				return
+			}
 			w.WriteHeader(http.StatusNoContent)
 			if err := http.NewResponseController(w).Flush(); err != nil {
 				s.shutdown(err)
 				return
 			}
-			go s.shutdown(nil)
+			go s.finish(nil, ended)
 			return
 		}
 		if r.URL.Path == s.resource+"/started" && !s.start.acknowledge() {

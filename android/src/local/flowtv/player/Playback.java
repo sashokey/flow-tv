@@ -3,7 +3,11 @@ package local.flowtv.player;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.checkerframework.checker.nullness.qual.MonotonicNonNull;
 
+import android.app.AlertDialog;
+import android.content.SharedPreferences;
 import android.os.Handler;
+import android.text.format.DateUtils;
+import java.util.List;
 import android.os.Looper;
 import android.view.KeyEvent;
 import android.view.Surface;
@@ -35,12 +39,16 @@ final class Playback implements SurfaceHolder.Callback {
     private long resume;
     private long requested = -1;
     private boolean paused;
+    private final SharedPreferences bookmarks;
+    private long checkpoint;
+    private @Nullable AlertDialog menu;
     private long lower;
     private int key;
 
     Playback(Player owner, FrameLayout root) {
         timer.setRemoveOnCancelPolicy(true);
         player = owner;
+        bookmarks = owner.getSharedPreferences("positions",0);
         SurfaceView video = new SurfaceView(player);
         root.addView(video,new FrameLayout.LayoutParams(-1,-1));
         loader = player.getLayoutInflater().inflate(R.layout.buffering, root, false);
@@ -58,7 +66,8 @@ final class Playback implements SurfaceHolder.Callback {
         release();
         selected = next;
         paused = false;
-        resume = lower = 0;
+        resume = lower = checkpoint = 0;
+        callbacks().overlay().metadata("",false,false);
         life.replace();
         player.hideStatus();
         start();
@@ -89,12 +98,21 @@ final class Playback implements SurfaceHolder.Callback {
             source.open(player,timer,request,() -> lost(source));
             if (!life.current(id)) return;
             SourceSpec remote = source.network();
+            long minimum = remote == null ? 0 : remote.start;
+            long maximum = remote == null ? 0 : remote.end;
+            long saved = from>0 ? from : bookmarks.getLong(source.bookmark(),0);
+            long start = Viewing.resume(saved,minimum,maximum);
+            int channels = AudioOutput.channels(player);
             ui.post(() -> {
-                if (life.current(id)) lower = remote == null ? 0 : remote.start;
+                if (life.current(id)) {
+                    lower = minimum;
+                    checkpoint = start;
+                    updatePanel();
+                }
             });
             Runnable firstFrame = () -> source.started(timer,() -> lost(source));
-            int result = FrameSignals.run(() -> Player.play(id,output,source.descriptor(),mode,from,remote,
-                    frozen,source.firstFrameDeadline(),firstFrame));
+            int result = FrameSignals.run(() -> Player.play(id,output,source.descriptor(),mode,start,remote,
+                    frozen,source.firstFrameDeadline(),firstFrame,channels));
             ui.post(() -> finish(id,result));
         } catch (Exchange.InvalidStartupReply rejected) {
             ui.post(() -> finish(id,INVALID_STARTUP_REPLY));
@@ -105,17 +123,24 @@ final class Playback implements SurfaceHolder.Callback {
 
     private void finish(int id,int outcome) {
         if (outcome == INTERRUPTED_STREAM && retryStream(id)) return;
-        if (life.complete(id)) end(outcome);
+        if (!life.complete(id)) return;
+        MovieFile source = selected;
+        if (outcome == 0 && source != null) {
+            source.completed();
+            bookmarks.edit().remove(source.bookmark()).apply();
+            selected = null;
+        }
+        end(outcome,source);
     }
 
     private void lost(MovieFile source) {
         ui.post(() -> {
-            if (source == selected && life.endSelection()) end(1);
+            if (source == selected && life.endSelection()) end(1,source);
         });
     }
 
-    private void end(int outcome) {
-        release();
+    private void end(int outcome,@Nullable MovieFile source) {
+        release(source);
         if (outcome == 0) player.finish();
         else if (outcome == INVALID_STARTUP_REPLY) player.show(R.string.sender_response);
         else player.show(outcome == 2 ? R.string.unsupported : R.string.playback_failed);
@@ -153,10 +178,13 @@ final class Playback implements SurfaceHolder.Callback {
     }
 
     private void release() {
-        MovieFile source = selected;
-        selected = null;
+        release(selected);
+    }
+
+    private void release(@Nullable MovieFile source) {
         if (source != null) source.cancelSignals();
         cancel();
+        selected = null;
         if (source == null) return;
         media.release(source::close,source::notification,ui::post,() -> {
             if (selected == null && !player.isFinishing() && !player.isDestroyed())
@@ -164,7 +192,18 @@ final class Playback implements SurfaceHolder.Callback {
         });
     }
 
+    private void savePosition(boolean closing) {
+        MovieFile source = selected;
+        if (source == null || key == 0 || !Player.started(key)) return;
+        long position = Player.position();
+        if (!closing && Math.abs(position-checkpoint)<5000000L) return;
+        checkpoint = position;
+        bookmarks.edit().putLong(source.bookmark(),position).apply();
+    }
+
     private void cancel() {
+        savePosition(true);
+        if (menu != null) menu.dismiss();
         media.cancel();
         if (activeMode != null) {
             activeMode.close();
@@ -228,8 +267,54 @@ final class Playback implements SurfaceHolder.Callback {
         if (!life.running() || selected == null) return;
         Buffering.State state = playbackState();
         updateLoader(state);
-        callbacks().overlay().update(requested >= 0 ? requested : Player.position(),Player.duration(),paused);
+        savePosition(false);
+        updatePanel();
         ui.postDelayed(callbacks().tick(),250);
+    }
+
+    private void updatePanel() {
+        MovieFile source = selected;
+        if (source == null) return;
+        Overlay panel = callbacks().overlay();
+        int menus = Player.menus();
+        panel.metadata(source.title(),(menus&1)!=0,(menus&2)!=0);
+        long position = requested >= 0 ? requested : Player.position();
+        panel.update(controls.displayPosition(position),Player.duration(),paused,controls.scrubbing());
+    }
+
+    private void choose(boolean chapters) {
+        List<Viewing.Option> options = Viewing.options(Player.options(chapters));
+        if (options.isEmpty() || menu!=null) return;
+        ui.removeCallbacks(callbacks().hide());
+        List<String> labels = new java.util.ArrayList<>();
+        int current = -1;
+        long now = Player.position();
+        for (int i=0;i<options.size();i++) {
+            Viewing.Option item = options.get(i);
+            String prefix = chapters ? DateUtils.formatElapsedTime(item.target()/1000000L)
+                    : Integer.toString(i+1);
+            labels.add(item.label().isEmpty() ? prefix : prefix+"   "+item.label());
+            if (chapters ? item.target()<=now : item.selected()) current=i;
+        }
+        AlertDialog dialog = new AlertDialog.Builder(player)
+                .setTitle(chapters ? R.string.chapters : R.string.audio_tracks)
+                .setSingleChoiceItems(labels.toArray(new String[0]),current,(picker,index) -> {
+                    long target = options.get(index).target();
+                    if (chapters) {
+                        ui.removeCallbacks(callbacks().seek());
+                        requested = Math.max(lower,target);
+                        seekNow();
+                    } else Player.audio(target);
+                    picker.dismiss();
+                }).create();
+        menu = dialog;
+        dialog.setOnDismissListener(ignored -> {
+            if (menu == dialog) {
+                menu = null;
+                scheduleHide();
+            }
+        });
+        dialog.show();
     }
 
     private void hideControls() {
@@ -263,9 +348,21 @@ final class Playback implements SurfaceHolder.Callback {
     private void perform(PlaybackControls.Command command) {
         switch (command) {
             case FOCUS:
-                callbacks().overlay().reveal();
-                ui.removeCallbacks(callbacks().hide());
+                break;
+            case CHAPTERS:
+            case AUDIO:
+                choose(command==PlaybackControls.Command.CHAPTERS);
                 return;
+            case TIMELINE:
+            case PREVIEW_BACKWARD:
+            case PREVIEW_FORWARD:
+                controls.preview(requested>=0 ? requested : Player.position(),lower,Player.duration(),command);
+                break;
+            case COMMIT:
+                ui.removeCallbacks(callbacks().seek());
+                requested = controls.commit();
+                seekNow();
+                break;
             case BACKWARD:
             case FORWARD:
                 requested = controls.seek(requested >= 0 ? requested : Player.position(),
@@ -280,7 +377,7 @@ final class Playback implements SurfaceHolder.Callback {
                 if (paused && Player.started(key)) updateLoader(Buffering.State.PAUSED);
                 break;
             case STOP:
-                finish(key,0);
+                if (life.endSelection()) end(0,selected);
                 return;
             case DISMISS:
                 hideControls();
@@ -289,12 +386,13 @@ final class Playback implements SurfaceHolder.Callback {
                 return;
         }
         controls.reveal();
+        updatePanel();
         callbacks().overlay().reveal();
         scheduleHide();
     }
 
     private void scheduleHide() {
         ui.removeCallbacks(callbacks().hide());
-        if (!paused) ui.postDelayed(callbacks().hide(),3500);
+        if (menu==null && controls.autoHide(paused)) ui.postDelayed(callbacks().hide(),3500);
     }
 }

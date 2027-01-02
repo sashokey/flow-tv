@@ -22,7 +22,7 @@ type movies struct {
 	recover func(context.Context, error) error
 	report  func(error)
 	cancel  context.CancelFunc
-	launch  func(context.Context, *os.File, os.FileInfo) error
+	launch  func(context.Context, *os.File, os.FileInfo) (playback, error)
 }
 
 func startupStage(requested bool, sent int64) platform.Key {
@@ -45,21 +45,47 @@ func (m *movies) stop() {
 		m.cancel = nil
 	}
 }
-func (m *movies) OpenMovie(ctx context.Context, u *url.URL) error {
-	if err := ctx.Err(); err != nil {
-		return err
+
+type selection struct {
+	path    string
+	initial os.FileInfo
+}
+
+func selectedMovie(u *url.URL) (selection, error) {
+	if u == nil || u.Scheme != "file" || u.Host != "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || !filepath.IsAbs(u.Path) || !offer.SupportsMovie(u.Path) {
+		return selection{}, errInvalidFile
 	}
-	if u == nil || u.Scheme != "file" || u.Host != "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || !filepath.IsAbs(u.Path) {
-		return errInvalidFile
+	f, err := openSource(u.Path)
+	if err != nil {
+		return selection{}, errInvalidFile
 	}
-	f, e := openSource(u.Path)
-	if e != nil {
-		return errInvalidFile
-	}
-	info, e := f.Stat()
+	info, err := f.Stat()
 	var fs syscall.Statfs_t
-	if e != nil || !info.Mode().IsRegular() || syscall.Fstatfs(int(f.Fd()), &fs) != nil || fs.Flags&platform.LocalMount == 0 {
-		return errors.Join(errInvalidFile, f.Close())
+	if err != nil || !info.Mode().IsRegular() || syscall.Fstatfs(int(f.Fd()), &fs) != nil || fs.Flags&platform.LocalMount == 0 {
+		return selection{}, errors.Join(errInvalidFile, f.Close())
+	}
+	return selection{u.Path, info}, f.Close()
+}
+
+type playback interface {
+	Done() <-chan struct{}
+	Ended() bool
+}
+
+func (m *movies) OpenMovies(ctx context.Context, urls ...*url.URL) error {
+	if len(urls) == 0 {
+		return errInvalidFile
+	}
+	queue := make([]selection, 0, len(urls))
+	for _, u := range urls {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		movie, err := selectedMovie(u)
+		if err != nil {
+			return err
+		}
+		queue = append(queue, movie)
 	}
 	m.mu.Lock()
 	if m.cancel != nil {
@@ -67,26 +93,28 @@ func (m *movies) OpenMovie(ctx context.Context, u *url.URL) error {
 	}
 	current, cancel := context.WithCancel(ctx)
 	m.cancel = cancel
-	var dismiss func()
-	if m.startup != nil {
-		current, dismiss = m.startup(current, cancel, filepath.Base(f.Name()))
-	}
 	m.mu.Unlock()
 	start := func() error {
-		if dismiss != nil {
-			defer dismiss()
-		}
-		if m.prepare != nil {
-			if err := m.prepare(current); err != nil {
+		for i, movie := range queue {
+			session, err := m.start(current, cancel, movie)
+			if err != nil {
 				cancel()
-				return errors.Join(err, f.Close())
+				return err
+			}
+			if i == len(queue)-1 {
+				return nil
+			}
+			select {
+			case <-current.Done():
+				return current.Err()
+			case <-session.Done():
+				if !session.Ended() {
+					cancel()
+					return nil
+				}
 			}
 		}
-		err := m.play(current, f, info)
-		if err != nil {
-			cancel()
-		}
-		return err
+		return nil
 	}
 	if m.report == nil {
 		return start()
@@ -95,36 +123,52 @@ func (m *movies) OpenMovie(ctx context.Context, u *url.URL) error {
 	return nil
 }
 
+func (m *movies) start(ctx context.Context, cancel context.CancelFunc, movie selection) (playback, error) {
+	m.mu.Lock()
+	if err := ctx.Err(); err != nil {
+		m.mu.Unlock()
+		return nil, err
+	}
+	if m.startup != nil {
+		var dismiss func()
+		ctx, dismiss = m.startup(ctx, cancel, filepath.Base(movie.path))
+		defer dismiss()
+	}
+	m.mu.Unlock()
+	if m.prepare != nil {
+		if err := m.prepare(ctx); err != nil {
+			return nil, err
+		}
+	}
+	return m.play(ctx, movie)
+}
+
 func openSource(path string) (*os.File, error) {
 	return os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0)
 }
 
-func (m *movies) play(ctx context.Context, file *os.File, initial os.FileInfo) error {
-	path := file.Name()
+func (m *movies) play(ctx context.Context, movie selection) (playback, error) {
 	for {
 		if err := ctx.Err(); err != nil {
-			return errors.Join(err, file.Close())
+			return nil, err
 		}
-		if !unchanged(file, initial) {
-			return errors.Join(errInvalidFile, file.Close())
+		file, err := openSource(movie.path)
+		if err != nil {
+			return nil, errInvalidFile
 		}
-		err := m.launch(ctx, file, initial)
+		if !unchanged(file, movie.initial) {
+			return nil, errors.Join(errInvalidFile, file.Close())
+		}
+		session, err := m.launch(ctx, file, movie.initial)
 		if err == nil || m.recover == nil || errors.Is(err, errInvalidFile) || errors.Is(err, context.Canceled) {
-			return err
+			return session, err
 		}
 		if ctx.Err() != nil {
-			return ctx.Err()
+			return nil, ctx.Err()
 		}
 		platform.Progress(ctx, "", 0)
 		if err = m.recover(ctx, err); err != nil {
-			return err
-		}
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		file, err = openSource(path)
-		if err != nil {
-			return errInvalidFile
+			return nil, err
 		}
 	}
 }
@@ -153,33 +197,33 @@ func (m *movies) publish(ctx context.Context, session *offer.Session, control *r
 	}
 	return session.Publish(control.Send)
 }
-func (m *movies) send(ctx context.Context, c *remote.Controller, file *os.File, initial os.FileInfo) (failure error) {
+func (m *movies) send(ctx context.Context, c *remote.Controller, file *os.File, initial os.FileInfo) (playing playback, failure error) {
 	peer, e := c.Paired()
 	if e != nil {
-		return errors.Join(remote.ErrUnpaired, file.Close())
+		return nil, errors.Join(remote.ErrUnpaired, file.Close())
 	}
 	key, e := loadSigningKey(platform.FileStore{Account: "signing"})
 	if e != nil {
-		return errors.Join(remote.ErrUnpaired, file.Close())
+		return nil, errors.Join(remote.ErrUnpaired, file.Close())
 	}
 	control, e := c.Connect(ctx, peer)
 	if e != nil {
-		return errors.Join(e, file.Close())
+		return nil, errors.Join(e, file.Close())
 	}
 	defer func() { failure = control.Finish(failure) }()
 	platform.Progress(ctx, "preparing_video", 0)
 	session, e := offer.Start(ctx, file, control, key, initial)
 	if e != nil {
 		if ctx.Err() != nil {
-			return ctx.Err()
+			return nil, ctx.Err()
 		}
-		return errInvalidFile
+		return nil, errInvalidFile
 	}
 	platform.Progress(ctx, "opening_player", 0)
 	if e = m.publish(ctx, session, control); e != nil {
-		return errors.Join(e, session.Close())
+		return nil, errors.Join(e, session.Close())
 	}
-	return awaitPlayback(ctx, session)
+	return session, awaitPlayback(ctx, session)
 }
 
 type playbackSession interface {

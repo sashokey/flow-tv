@@ -7,8 +7,8 @@
     <key>CFBundleDisplayName</key><string>{{finder_play_on_tv}}</string>
     <key>CFBundlePackageType</key><string>XPC!</string>
     <key>CFBundleDevelopmentRegion</key><string>en</string>
-    <key>CFBundleShortVersionString</key><string>1.13.1</string>
-    <key>CFBundleVersion</key><string>1.13.1</string>
+    <key>CFBundleShortVersionString</key><string>1.14.1</string>
+    <key>CFBundleVersion</key><string>1.14.1</string>
     <key>NSExtension</key>
     <dict>
         <key>NSExtensionPointIdentifier</key><string>com.apple.services</string>
@@ -21,7 +21,7 @@
             <key>NSExtensionServiceAllowsTouchBarItem</key><true/>
             <key>NSExtensionServiceTouchBarIconName</key><string>NSTouchBarPlayTemplate</string>
             <key>NSExtensionActivationRule</key>
-            <string>extensionItems.@count == 1 AND SUBQUERY(extensionItems, $item, $item.attachments.@count == 1 AND SUBQUERY($item.attachments, $file, ANY $file.registeredTypeIdentifiers UTI-CONFORMS-TO "public.movie" OR ANY $file.registeredTypeIdentifiers UTI-CONFORMS-TO "public.video" OR ANY $file.registeredTypeIdentifiers UTI-CONFORMS-TO "public.file-url").@count == 1).@count == 1</string>
+            <string>extensionItems.@count &gt; 0 AND SUBQUERY(extensionItems, $item, $item.attachments.@count &gt; 0 AND SUBQUERY($item.attachments, $file, ANY $file.registeredTypeIdentifiers UTI-CONFORMS-TO "public.movie" OR ANY $file.registeredTypeIdentifiers UTI-CONFORMS-TO "public.video" OR ANY $file.registeredTypeIdentifiers UTI-CONFORMS-TO "public.file-url").@count == $item.attachments.@count).@count == extensionItems.@count</string>
         </dict>
     </dict>
 </dict>

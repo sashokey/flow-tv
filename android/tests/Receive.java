@@ -68,6 +68,7 @@ class Receive {
         if (replay) signals.execute(advance);
         try(SourceSpec source=SourceSpec.resolve(link,fresh.proof(link),dir,request,receipt)){
             if(source.length!=700000||source.start!=4200000||source.end!=27840000||!source.url.startsWith(link.base()))throw new AssertionError();
+            if (!"été — 試験 #1!.mkv".equals(source.title)) throw new AssertionError("incorrect movie title");
             if (replay) {
                 if (!advance.get(5,TimeUnit.SECONDS)) throw new AssertionError();
                 System.out.println(receipt.remaining());
@@ -81,7 +82,8 @@ class Receive {
             } else {
                 notifyStart(command,source,receipt,timer,signals,origin);
             }
-            if(!"closed".equals(command))source.notification(new RemoteRequest(timer)).close();
+            boolean completed = "start".equals(command) && args.length == 2 && "none".equals(args[1]);
+            if(!"closed".equals(command))source.notification(new RemoteRequest(timer),completed).close();
         }finally{
             receipt.close();
             signals.shutdownNow();

@@ -138,8 +138,9 @@ static bool survivesNetworkSlowdown(){
     source.ca="sender.pem";
     source.sha=tag;
     Movie movie;
-    movie.openPaused(nullptr,-1,0,source);
+    movie.openPaused(nullptr,-1,0,source,8);
     const auto& options=player.options;
+    assert(options.at("audio-channels")=="7.1,5.1,stereo");
     assert(options.at("cache")=="yes"&&options.at("cache-pause-initial")=="yes");
     const auto& limit=options.at("demuxer-max-bytes");
     assert(limit.ends_with("MiB"));
@@ -183,7 +184,42 @@ static bool verify(Fault fault,int error=0,bool persistent=false) {
     return true;
 }
 
+static void catalogTest(){
+    Catalog catalog;
+    char time[]="time",title[]="title",label[]="A\tB\nC",type[]="type",audio[]="audio",id[]="id",selected[]="selected";
+    std::array<char*,4> keys{time,title,type,selected};
+    std::array<mpv_node,4> values{};
+    values[0].format=MPV_FORMAT_DOUBLE;
+    values[0].u.double_=3723.125;
+    values[1].format=MPV_FORMAT_STRING;
+    values[1].u.string=label;
+    mpv_node_list row{4,values.data(),keys.data()};
+    mpv_node map{};
+    map.format=MPV_FORMAT_NODE_MAP;
+    map.u.list=&row;
+    mpv_node_list records{1,&map,nullptr};
+    mpv_node list{};
+    list.format=MPV_FORMAT_NODE_ARRAY;
+    list.u.list=&records;
+    catalog.read(true,&list);
+    assert(catalog.chapters=="3723125000\t0\tA B C\n");
+    catalog.read(false,&list);
+    assert(catalog.audio.empty());
+    keys[0]=id;
+    values[0].format=MPV_FORMAT_INT64;
+    values[0].u.int64=7;
+    values[2].format=MPV_FORMAT_STRING;
+    values[2].u.string=audio;
+    values[3].format=MPV_FORMAT_FLAG;
+    values[3].u.flag=1;
+    catalog.read(false,&list);
+    assert(catalog.audio=="7\t1\tA B C\n");
+    catalog.read(true,nullptr);
+    assert(catalog.chapters.empty());
+}
+
 int main() {
+    catalogTest();
     if(!survivesNetworkSlowdown())return 16;
     const std::vector<int64_t> normal{0,block,2*block,3*block,4*block,5*block};
     const std::vector<int64_t> recovered{0,block,2*block,2*block,3*block,4*block,5*block};

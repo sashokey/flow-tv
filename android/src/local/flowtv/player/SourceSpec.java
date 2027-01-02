@@ -20,6 +20,7 @@ final class SourceSpec implements AutoCloseable {
     private static final String[] TYPES = {"video/x-matroska", "video/mp4", "video/webm",
             "video/quicktime", "video/x-msvideo", "video/mp2t", "video/mpeg"};
     private static final int BLOCK = 65536;
+    final String title;
     final String url;
     final String sha;
     final String ca;
@@ -121,10 +122,10 @@ final class SourceSpec implements AutoCloseable {
         if (link.action != LaunchLink.PLAY || proof.length != 32) throw new SecurityException();
         Response response = request.fetch(receipt::remaining,failures -> metadata(link,proof,request,failures,receipt.now()));
         receipt.admit(response.sentAt(),response.budget());
-        return new SourceSpec(link,response.info(),response.certificate(),cache);
+        return new SourceSpec(link,response.title(),response.info(),response.certificate(),cache);
     }
 
-    private record Response(Metadata info, byte[] certificate,long sentAt,long budget) {}
+    private record Response(String title,Metadata info, byte[] certificate,long sentAt,long budget) {}
 
     private static Response metadata(LaunchLink link,byte[] proof,RemoteRequest request,int failures,long sentAt)
             throws GeneralSecurityException,IOException {
@@ -134,11 +135,12 @@ final class SourceSpec implements AutoCloseable {
             channel.send(proof);
             Exchange.Reply reply = channel.reply(200);
             Metadata info = decode(reply.data(), link.session);
-            return new Response(info,channel.certificate(),sentAt,reply.startupMillis());
+            return new Response(reply.title(),info,channel.certificate(),sentAt,reply.startupMillis());
         }
     }
 
-    private SourceSpec(LaunchLink link, Metadata info, byte[] certificate, File cache) throws IOException {
+    private SourceSpec(LaunchLink link, String title, Metadata info, byte[] certificate, File cache) throws IOException {
+        this.title = title;
         launch = link;
         resource = info.resource;
         url = link.base() + resource;
@@ -208,9 +210,9 @@ final class SourceSpec implements AutoCloseable {
         }
     }
 
-    Closeable notification(RemoteRequest reply) {
+    Closeable notification(RemoteRequest reply,boolean completed) {
         LaunchLink sender = launch;
-        String path = resource + "/stop";
+        String path = resource + (completed ? "/ended" : "/stop");
         return () -> stop(sender,path,reply);
     }
 

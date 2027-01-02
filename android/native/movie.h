@@ -1,5 +1,6 @@
 #pragma once
 #include "source.h"
+#include "catalog.h"
 #include "playback.h"
 #include <mpv/client.h>
 #include <cmath>
@@ -46,6 +47,11 @@ class Movie {
             case 5:setNumber(item,width);break;
             case 6:setNumber(item,height);break;
             case 7:if(item.format==MPV_FORMAT_FLAG&&item.data)buffering=*static_cast<int*>(item.data);break;
+            case 9:
+            case 10:
+                catalog.read(event.reply_userdata==9,item.format==MPV_FORMAT_NODE?
+                             static_cast<const mpv_node*>(item.data):nullptr);
+                break;
             case 8:{
                 const char* gamma=item.format==MPV_FORMAT_STRING&&item.data?*static_cast<char**>(item.data):nullptr;
                 streamPQ=gamma&&std::string_view(gamma)=="pq";
@@ -54,10 +60,11 @@ class Movie {
         }
     }
 public:
+    Catalog catalog;
     double position=0,duration=0,fps=0,estimated=0,width=0,height=0;
     bool buffering=false,loaded=false,streamPQ=false;
     ~Movie(){if(mp)mpv_terminate_destroy(mp);}
-    void openPaused(jobject surface,int fd,int64_t from,const VerifiedSource& source){
+    void openPaused(jobject surface,int fd,int64_t from,const VerifiedSource& source,int channels){
         if(!mp)throw std::runtime_error("mpv_create");
         option("config","no");
         option("terminal","no");
@@ -67,7 +74,7 @@ public:
         option("hwdec-codecs","all");
         option("wid",std::to_string(reinterpret_cast<intptr_t>(surface)));
         option("ao","audiotrack,aaudio");
-        option("audio-channels","stereo");
+        option("audio-channels",channels>=8?"7.1,5.1,stereo":channels>=6?"5.1,stereo":"stereo");
         option("sid","no");
         option("osd-level","0");
         option("interpolation","no");
@@ -96,6 +103,8 @@ public:
         }
         if(mpv_observe_property(mp,7,"paused-for-cache",MPV_FORMAT_FLAG)<0)throw std::runtime_error("property");
         if(mpv_observe_property(mp,8,"video-params/gamma",MPV_FORMAT_STRING)<0)throw std::runtime_error("property");
+        if(mpv_observe_property(mp,9,"chapter-list",MPV_FORMAT_NODE)<0||
+           mpv_observe_property(mp,10,"track-list",MPV_FORMAT_NODE)<0)throw std::runtime_error("catalog");
         auto path=source.remote()?source.url:"fd://"+std::to_string(fd);
         const char* cmd[]={"loadfile",path.c_str(),"replace",nullptr};
         if(mpv_command(mp,cmd)<0)throw std::runtime_error("mpv_load");
@@ -113,6 +122,9 @@ public:
         if(!audioReply)return;
         receive(audioRequest,*audioReply);
         resetAudioSample();
+    }
+    void selectAudio(int64_t id){
+        if(id>0)mpv_set_property_async(mp,0,"aid",MPV_FORMAT_INT64,&id);
     }
     void audioDelay(double value){
         if(mpv_set_property(mp,"audio-delay",MPV_FORMAT_DOUBLE,&value)<0)throw std::runtime_error("delay");

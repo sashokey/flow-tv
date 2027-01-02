@@ -190,6 +190,9 @@ func receiveMovie(t *testing.T, loss string) {
 	case <-ctx.Done():
 		t.Fatal("missing close")
 	}
+	if session.Ended() != (loss == "none") {
+		t.Fatal("incorrect playback completion")
+	}
 	checkClose(t, input)
 	if e = process.Wait(); e != nil {
 		t.Fatal("receiver failed")

@@ -83,6 +83,16 @@ public final class ExchangeTest {
     }
 
     public static void main(String[] args) throws Exception {
+        String duplicate="Flow-Title: QQ\r\nFlow-Title: Qg\r\n";
+        try {
+            read("HTTP/1.1 200 OK\r\nContent-Length: 1\r\n"+duplicate+"\r\nx",200);
+            throw new AssertionError("ambiguous movie title");
+        } catch (ProtocolException expected) {}
+        String name="Глава 2 🎞.mkv";
+        String field="Flow-Title: "+LaunchLink.encode(name.getBytes(StandardCharsets.UTF_8))+"\r\n";
+        String message="HTTP/1.1 200 OK\r\nContent-Length: 1\r\n"+field+"\r\nx";
+        if (!Exchange.parse(new ByteArrayInputStream(message.getBytes(StandardCharsets.US_ASCII)),200)
+                .title().equals(name)) throw new AssertionError("incorrect title");
         retrySignals();
         playbackState();
         startupBudget();

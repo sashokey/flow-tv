@@ -48,16 +48,18 @@ static void complete(NSExtensionContext *context, BOOL success) {
 }
 
 @implementation Action
-- (void)open:(NSURL *)url context:(NSExtensionContext *)context {
-    if (!url) {
-        complete(context,NO);
-        return;
+- (void)open:(NSArray<NSURL *> *)urls context:(NSExtensionContext *)context {
+    NSMutableArray<NSURL *> *scoped = [NSMutableArray array];
+    for (NSURL *url in urls) {
+        if ([url startAccessingSecurityScopedResource]) [scoped addObject:url];
     }
-    BOOL scoped = [url startAccessingSecurityScopedResource];
-    NSURL *movie = selectedMovie(@[url]);
-    if (!movie) {
-        if (scoped) [url stopAccessingSecurityScopedResource];
-        complete(context,NO);
+    void (^finish)(BOOL) = ^(BOOL success) {
+        for (NSURL *url in scoped) [url stopAccessingSecurityScopedResource];
+        complete(context,success);
+    };
+    NSArray<NSURL *> *movies = selectedMovies(urls);
+    if (!movies) {
+        finish(NO);
         return;
     }
     NSURL *app = NSBundle.mainBundle.bundleURL;
@@ -65,10 +67,9 @@ static void complete(NSExtensionContext *context, BOOL success) {
     NSWorkspaceOpenConfiguration *config = NSWorkspaceOpenConfiguration.configuration;
     config.activates = NO;
     config.addsToRecentItems = NO;
-    [NSWorkspace.sharedWorkspace openURLs:@[movie] withApplicationAtURL:app configuration:config
+    [NSWorkspace.sharedWorkspace openURLs:movies withApplicationAtURL:app configuration:config
                       completionHandler:^(NSRunningApplication *running, NSError *error) {
-        if (scoped) [url stopAccessingSecurityScopedResource];
-        complete(context,running != nil && error == nil);
+        finish(running != nil && error == nil);
     }];
 }
 
@@ -76,19 +77,34 @@ static void complete(NSExtensionContext *context, BOOL success) {
     @synchronized (Action.class) {
         ++pendingRequests;
     }
-    NSExtensionItem *item = context.inputItems.firstObject;
-    if (context.inputItems.count != 1 || item.attachments.count != 1) {
+    NSMutableArray<NSItemProvider *> *providers = [NSMutableArray array];
+    for (NSExtensionItem *item in context.inputItems) {
+        NSArray<NSItemProvider *> *attachments = item.attachments;
+        if (!attachments.count) {
+            complete(context,NO);
+            return;
+        }
+        [providers addObjectsFromArray:attachments];
+    }
+    if (!providers.count) {
         complete(context,NO);
         return;
     }
-    NSItemProvider *provider = item.attachments.firstObject;
-    __block BOOL delivered = NO;
-    loadSelectedURL(provider, ^(NSURL *url) {
-        dispatch_async(dispatch_get_main_queue(), ^{
-            if (delivered) return;
-            delivered = YES;
-            [self open:url context:context];
+    NSMutableArray<NSURL *> *urls = [NSMutableArray array];
+    NSUInteger total = providers.count;
+    __block NSUInteger remaining = total;
+    for (NSItemProvider *provider in providers) {
+        __block BOOL delivered = NO;
+        loadSelectedURL(provider, ^(NSURL *url) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (delivered) return;
+                delivered = YES;
+                if (url) [urls addObject:url];
+                if (--remaining) return;
+                if (urls.count == total) [self open:urls context:context];
+                else complete(context,NO);
+            });
         });
-    });
+    }
 }
 @end

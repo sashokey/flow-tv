@@ -54,8 +54,14 @@ static int sender(void) {
     if (status) return status;
     probe = [WindowlessApp new];
     prepareApplication();
-    [application enqueue:@"first"];
-    free(nextSelection());
+    NSURL *later = [NSURL fileURLWithPath:@"/a/Episode 10.mkv"];
+    NSURL *earlier = [NSURL fileURLWithPath:@"/z/Episode 2 #ミ\n.mkv"];
+    [application application:NSApplication.sharedApplication openURLs:@[later,earlier]];
+    char *selection = nextSelection();
+    NSString *expected = [NSString stringWithFormat:@"%@\n%@",earlier.absoluteString,later.absoluteString];
+    BOOL ordered = [@(selection) isEqualToString:expected] && application.pending == 1;
+    free(selection);
+    if (!ordered) return 29;
     void *first = beginActivity();
     finishSelection();
     drain();
@@ -96,7 +102,7 @@ static int sender(void) {
 @interface Handoff : Action
 @end
 @implementation Handoff
-- (void)open:(NSURL *)url context:(NSExtensionContext *)context { complete(context,url != nil); }
+- (void)open:(NSArray<NSURL *> *)urls context:(NSExtensionContext *)context { complete(context,urls.count == 1); }
 @end
 
 static Request *launch(Handoff *handler, NSURL *movie) {

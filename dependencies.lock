@@ -428,7 +428,7 @@
     "scripts/build-android.sh": "abfe33056560e91998485434e116f367123c5090712c35451d181afddb48f501",
     "scripts/build-mac.sh": "ed67e8862598ee90ce94574702612c15ddb4bcd1594239e3c5bc2a59ac622168",
     "scripts/test-mac.sh": "3a05e7cd5b76d5c8f844eceb0b1410204ff9226d47e9ba39256b82e2f60a4287",
-    "scripts/test-android.sh": "273192c343ed3bebbd6723b7483ac1361a428a3b0b981cfd06db19cc25cb3e14",
+    "scripts/test-android.sh": "d94153b14dca549a2eb45e818f04831257823df0e9ec290270816eabed10734c",
     "scripts/test-launch.sh": "fce98c1bab061f607108fd15fff8d2f8bcfd1a96cd2da440f484a341df1b6f92",
     "scripts/test-deps.sh": "f0388207ff19b490abf0e8a85b169b483521e2e14dc3b9f87ab230425c84e2c2",
     "scripts/cgo-clang.sh": "4dc1d331102b582101868b02a085462e5648341cc0c143393ca7811acec2dcd3",
@@ -569,7 +569,7 @@
     "mac/cmd/checktypes/main.go": "2107be9c1ddfbf0222f5007581db7b9f1de2467d00961db6e22d88001f912961",
     "mac/cmd/checktypes/inferred.go": "2922160fef248fdf7027a3768bccbd6d8e8d247cee899e5c5e47c137f3c8e3f1"
   },
-  "jni": "4dcae500e8ff4e249a5fbacff1c6b99ee6e80f3eaecaf6ac786af70998cdcd5a",
+  "jni": "8a103cf17ff8fa141f48fbbd2678dc562069707ad0148f95d3bf3bcf064aa722",
   "nativeFiles": {
     "bin/cargo": "5a96aa5ecb3cdd11e993a4f5116608b0ab3d8005bfb32109a5d2a3cb624ec425",
     "bin/cargo-clippy": "68c2523b7ea559eabec3cc6c4d5c107e348271eab7fc61642b7dba22718cc0c1",

@@ -18,13 +18,9 @@
 @end
 
 @implementation ObservedAction
-- (void)open:(NSURL *)url context:(NSExtensionContext *)context {
-    if (!url) {
-        [super open:nil context:context];
-        return;
-    }
+- (void)open:(NSArray<NSURL *> *)urls context:(NSExtensionContext *)context {
     self.opened++;
-    self.selection = selectedMovie(@[url]);
+    self.selection = selectedMovies(urls).firstObject;
 }
 @end
 
@@ -112,8 +108,11 @@ static BOOL testSelectionLimits(NSPredicate *rule, NSURL *movie) {
     return !matches(rule, @[]) &&
            !matches(rule, @[item(@[])]) &&
            !matches(rule, @[item(@[plain])]) &&
-           !matches(rule, @[item(@[video, video])]) &&
-           !matches(rule, @[item(@[video]), item(@[video])]) &&
+           matches(rule, @[item(@[video, video])]) &&
+           matches(rule, @[item(@[video]), item(@[video])]) &&
+           !matches(rule, @[item(@[video, plain])]) &&
+           !matches(rule, @[item(@[video]), item(@[plain])]) &&
+           !matches(rule, @[item(@[video]), item(@[])]) &&
            matches(rule, @[item(@[multipleTypes])]) && delivers(multipleTypes, movie) &&
            matches(rule, @[item(@[fileURL])]) && delivers(fileURL, movie) &&
            delivers([[NSItemProvider alloc] initWithContentsOfURL:movie], movie) &&

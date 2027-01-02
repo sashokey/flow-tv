@@ -39,7 +39,7 @@ final class Exchange implements Closeable {
         private static final long serialVersionUID = 1L;
     }
 
-    record Reply(byte[] data,@Nullable String playback,@Nullable String startup) {
+    record Reply(byte[] data,@Nullable String playback,@Nullable String startup,String title) {
         boolean opened() throws ProtocolException {
             if ("started".equals(playback)) return true;
             if ("pending".equals(playback)) return false;
@@ -172,20 +172,34 @@ final class Exchange implements Closeable {
         int length = -1;
         @Nullable String playback = null;
         @Nullable String startup = null;
+        @Nullable String title = null;
         for (int i = 0; i < 32; i++) {
             String row = line(in);
             if (row.isEmpty()) {
-                if (expected == 204 && length <= 0) return new Reply(new byte[0],playback,startup);
+                if (expected == 204 && length <= 0) return new Reply(new byte[0],playback,startup,title == null ? "" : title);
                 if (length <= 0 || expected != 200) throw new ProtocolException();
                 byte[] data = new byte[length];
                 new java.io.DataInputStream(in).readFully(data);
-                return new Reply(data,playback,startup);
+                return new Reply(data,playback,startup,title == null ? "" : title);
             }
             int colon = row.indexOf(':');
             if (colon < 1) throw new ProtocolException();
             String key = row.substring(0, colon);
             if (!key.equals(key.trim())) throw new ProtocolException();
             if (key.equalsIgnoreCase("Transfer-Encoding") || key.equalsIgnoreCase("Location")) throw new ProtocolException();
+            if (key.equalsIgnoreCase("Flow-Title")) {
+                if (title != null) throw new ProtocolException();
+                String value = row.substring(colon + 1).trim();
+                if (!value.matches("[a-zA-Z0-9_-]{1,1536}")) throw new ProtocolException();
+                try {
+                    byte[] bytes = java.util.Base64.getUrlDecoder().decode(value);
+                    title = new String(bytes,StandardCharsets.UTF_8);
+                    if (!java.util.Arrays.equals(bytes,title.getBytes(StandardCharsets.UTF_8)) ||
+                            title.contains("/") || title.indexOf(0) >= 0) throw new ProtocolException();
+                } catch (IllegalArgumentException invalid) {
+                    throw new ProtocolException();
+                }
+            }
             if (key.equalsIgnoreCase("Flow-Playback")) {
                 if (playback != null) throw new ProtocolException();
                 playback = row.substring(colon + 1).trim();

@@ -73,10 +73,21 @@ func (p *playbackStart) acknowledge() bool {
 	return true
 }
 
-func (p *playbackStart) stop() {
+func (p *playbackStart) stop(ended bool) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if p.stopped {
+		return false
+	}
+	if ended {
+		select {
+		case <-p.opened:
+		default:
+			return false
+		}
+	}
 	p.stopped = true
+	return true
 }
 
 func (p *playbackStart) status() (bool, time.Duration) {

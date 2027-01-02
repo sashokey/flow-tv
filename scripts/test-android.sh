@@ -32,9 +32,9 @@ compile_cpp clang++ -O3 android/tests/BlockDifferenceTest.cpp opensvpflow/block_
 echo "BlockDifferenceTest passed"
 src=android/src/local/flowtv/player
 bash scripts/java-check.sh "${out}" -d "${temp}" \
-    "${src}"/{PlaybackControls,OverlayLayout,Lifetime,NetworkAccess,Buffering,Refresh}.java \
-    android/tests/{ControlsTest,OverlayLayoutTest,LifetimeTest,PermissionTest,BufferingTest,RefreshTest}.java
-for test in ControlsTest OverlayLayoutTest LifetimeTest PermissionTest BufferingTest RefreshTest; do
+    "${src}"/{PlaybackControls,OverlayLayout,Lifetime,NetworkAccess,Buffering,Refresh,Viewing}.java \
+    android/tests/{ControlsTest,OverlayLayoutTest,LifetimeTest,PermissionTest,BufferingTest,RefreshTest,ViewingTest}.java
+for test in ControlsTest OverlayLayoutTest LifetimeTest PermissionTest BufferingTest RefreshTest ViewingTest; do
     java -cp "${temp}" "local.flowtv.player.${test}"
 done
 bash scripts/java-check.sh "${out}" -d "${temp}/frames" \

@@ -16,6 +16,7 @@ final class TransportButton extends ImageButton {
     private static final int INK = 0xff080b0c;
     private static final Path PLAY = triangle(-13, -19, -13, 19, 20, 0);
     private static final Path ARROW = triangle(-14, -19, -2, -27, 0, -14);
+    private static final Path SPEAKER = triangle(-16, 0, -3, -13, -3, 13);
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Command command;
     private final String seconds;
@@ -31,6 +32,7 @@ final class TransportButton extends ImageButton {
         seconds = NumberFormat.getIntegerInstance(context.getResources().getConfiguration()
                 .getLocales().get(0)).format(PlaybackControls.SKIP_SECONDS);
         setFocusable(true);
+        setDefaultFocusHighlightEnabled(false);
         setOnClickListener(v -> action.accept(command));
         updateDescription();
     }
@@ -56,6 +58,8 @@ final class TransportButton extends ImageButton {
             case TOGGLE -> paused ? R.string.play : R.string.pause;
             case BACKWARD -> R.string.seek_back;
             case FORWARD -> R.string.seek_forward;
+            case CHAPTERS -> R.string.chapters;
+            case AUDIO -> R.string.audio_tracks;
             case STOP -> R.string.stop;
             default -> throw new IllegalArgumentException();
         };
@@ -76,16 +80,35 @@ final class TransportButton extends ImageButton {
         paint.setColor(isFocused() || isPressed() ? INK : Color.WHITE);
         float scale = getWidth() / switch (command) {
             case TOGGLE -> 84f;
-            case STOP -> 58f;
+            case STOP, CHAPTERS, AUDIO -> 58f;
             default -> 70f;
         };
         canvas.scale(scale, scale);
         switch (command) {
             case TOGGLE -> drawToggle(canvas);
             case BACKWARD, FORWARD -> drawSkip(canvas);
+            case CHAPTERS -> drawChapters(canvas);
+            case AUDIO -> drawAudio(canvas);
             case STOP -> canvas.drawRoundRect(-12, -12, 12, 12, 3, 3, paint);
         }
         canvas.restore();
+    }
+
+    private void drawChapters(Canvas canvas) {
+        paint.setStrokeWidth(3);
+        for (int y = -9; y <= 9; y += 9) {
+            canvas.drawCircle(-13, y, 2, paint);
+            canvas.drawLine(-6, y, 13, y, paint);
+        }
+    }
+
+    private void drawAudio(Canvas canvas) {
+        canvas.drawRoundRect(-16, -6, -6, 6, 1, 1, paint);
+        canvas.drawPath(SPEAKER, paint);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(3);
+        canvas.drawArc(-10, -9, 8, 9, -42, 84, false, paint);
+        canvas.drawArc(-17, -16, 15, 16, -42, 84, false, paint);
     }
 
     private void drawFocus(Canvas canvas, float radius) {

@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"runtime"
+	"strings"
 	"sync"
 	"time"
 
@@ -237,7 +238,7 @@ func run() {
 		defer pairing.Unlock()
 		return flow.recover(ctx, err)
 	}
-	files.launch = func(ctx context.Context, f *os.File, initial os.FileInfo) error {
+	files.launch = func(ctx context.Context, f *os.File, initial os.FileInfo) (playback, error) {
 		return files.send(ctx, controller, f, initial)
 	}
 	defer files.stop()
@@ -252,12 +253,16 @@ func run() {
 			}()
 			continue
 		}
-		uri, err := url.Parse(selection)
-		if err != nil {
-			finishSelection(errInvalidFile)
-			continue
+		var urls []*url.URL
+		for value := range strings.SplitSeq(selection, "\n") {
+			uri, err := url.Parse(value)
+			if err != nil {
+				urls = nil
+				break
+			}
+			urls = append(urls, uri)
 		}
-		if err := files.OpenMovie(context.Background(), uri); err != nil {
+		if err := files.OpenMovies(context.Background(), urls...); err != nil {
 			finishSelection(err)
 		}
 	}

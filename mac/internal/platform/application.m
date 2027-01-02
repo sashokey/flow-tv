@@ -56,12 +56,19 @@ void endActivity(void *token) {
 
 - (void)application:(NSApplication *)sender openURLs:(NSArray<NSURL *> *)urls {
     self.receivedDocument = YES;
-    NSURL *url = urls.firstObject;
-    if (urls.count != 1 || !url.isFileURL || url.host.length) {
-        [self enqueue:@"!"];
-        return;
+    NSArray<NSURL *> *ordered = [urls sortedArrayWithOptions:NSSortStable usingComparator:^NSComparisonResult(NSURL *a, NSURL *b) {
+        return [(a.lastPathComponent ?: @"") localizedStandardCompare:(b.lastPathComponent ?: @"")];
+    }];
+    NSMutableArray<NSString *> *selection = [NSMutableArray arrayWithCapacity:ordered.count];
+    for (NSURL *url in ordered) {
+        NSString *value = url.absoluteString;
+        if (!url.isFileURL || url.host.length || !value.length) {
+            [self enqueue:@"!"];
+            return;
+        }
+        [selection addObject:value];
     }
-    [self enqueue:url.absoluteString];
+    [self enqueue:selection.count ? [selection componentsJoinedByString:@"\n"] : @"!"];
 }
 @end
 

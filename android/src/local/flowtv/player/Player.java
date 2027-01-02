@@ -40,6 +40,9 @@ public final class Player extends Activity {
     private final NetworkAccess access = new NetworkAccess();
     private @Nullable String pendingSetup;
     private @MonotonicNonNull OnBackInvokedCallback back;
+    static native int menus();
+    static native byte[] options(boolean chapters);
+    static native void audio(long id);
     static native long position();
     static native long duration();
     static native boolean buffering();
@@ -48,7 +51,7 @@ public final class Player extends Activity {
     static native void seek(long target);
     private static native void available(int ticket);
     static native int play(int ticket, Surface screen, int fd, WindowMode mode, long start,
-                           @Nullable SourceSpec remote, boolean paused, long firstFrameDeadline, Runnable firstFrame);
+                           @Nullable SourceSpec remote, boolean paused, long firstFrameDeadline, Runnable firstFrame, int channels);
 
     public static void listen(SurfaceTexture texture,int token) {
         texture.setOnFrameAvailableListener(t -> available(token),new android.os.Handler(initialized(FrameSignals.current()).getLooper()));

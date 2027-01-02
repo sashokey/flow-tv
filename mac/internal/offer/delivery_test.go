@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
@@ -104,14 +105,14 @@ func TestRangeSession(t *testing.T) {
 	default:
 	}
 	denied, e := c.Get(base + "metadata")
-	if e != nil || denied.StatusCode != 403 {
+	if e != nil || denied.StatusCode != 403 || denied.Header.Get("Flow-Title") != "" {
 		t.Fatal("URI-only access")
 	}
 	if err := denied.Body.Close(); err != nil {
 		t.Error(err)
 	}
 	denied, e = c.Post(base+"metadata", "application/octet-stream", bytes.NewReader(make([]byte, 32)))
-	if e != nil || denied.StatusCode != 403 {
+	if e != nil || denied.StatusCode != 403 || denied.Header.Get("Flow-Title") != "" {
 		t.Fatal("wrong receiver")
 	}
 	if err := denied.Body.Close(); err != nil {
@@ -127,6 +128,9 @@ func TestRangeSession(t *testing.T) {
 	}
 	if e != nil || res.StatusCode != 200 || len(meta) != 346 {
 		t.Fatal("metadata mismatch")
+	}
+	if got := res.Header.Get("Flow-Title"); got != base64.RawURLEncoding.EncodeToString([]byte(filepath.Base(f.Name()))) {
+		t.Fatal("metadata must include only the encoded filename")
 	}
 	version := sha256.Sum256(meta[49:])
 	if !bytes.Equal(meta[17:49], version[:]) {
@@ -411,5 +415,53 @@ func TestFailedStartupDoesNotReportPlayback(t *testing.T) {
 	case <-s.Opened():
 		t.Fatal("false positive")
 	default:
+	}
+}
+
+func TestOnlyStartedResourceCanEndPlayback(t *testing.T) {
+	for _, action := range []string{"stop", "ended"} {
+		t.Run(action, func(t *testing.T) {
+			file, _ := video(t)
+			session, client := fixture(t, context.Background(), file)
+			res, err := metadata(client, session)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = res.Body.Close(); err != nil {
+				t.Fatal(err)
+			}
+			uri := session.base() + hex.EncodeToString(session.source.token[:])
+			request := func(method, path string, body io.Reader, status int) {
+				t.Helper()
+				req, e := http.NewRequest(method, path, body)
+				if e != nil {
+					t.Fatal(e)
+				}
+				result, e := client.Do(req)
+				if e != nil {
+					t.Fatal(e)
+				}
+				if e = result.Body.Close(); e != nil {
+					t.Fatal(e)
+				}
+				if result.StatusCode != status {
+					t.Fatalf("status %d, want %d", result.StatusCode, status)
+				}
+			}
+			request("POST", uri+"/ended", nil, 410)
+			request("POST", uri+"/started", nil, 204)
+			request("POST", session.base()+"wrong/ended", nil, 404)
+			request("GET", uri+"/ended", nil, 400)
+			request("POST", uri+"/ended", bytes.NewReader([]byte{1}), 400)
+			request("POST", uri+"/"+action, nil, 204)
+			select {
+			case <-session.Done():
+				if session.Ended() != (action == "ended") {
+					t.Fatal("incorrect terminal state")
+				}
+			case <-time.After(2 * time.Second):
+				t.Fatal("session still active")
+			}
+		})
 	}
 }

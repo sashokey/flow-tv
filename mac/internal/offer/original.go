@@ -37,6 +37,13 @@ type original struct {
 var errSource = errors.New("source_invalid")
 var mediaTypes = []string{"video/x-matroska", "video/mp4", "video/webm", "video/quicktime", "video/x-msvideo", "video/mp2t", "video/mpeg"}
 
+var movieTypes = map[string]byte{".mkv": 1, ".mp4": 2, ".m4v": 2, ".webm": 3, ".mov": 4, ".avi": 5, ".ts": 6, ".m2ts": 6, ".mpg": 7, ".mpeg": 7}
+
+func SupportsMovie(path string) bool {
+	_, ok := movieTypes[strings.ToLower(filepath.Ext(path))]
+	return ok
+}
+
 func identify(file *os.File) (fileID, error) {
 	info, e := file.Stat()
 	if e != nil || !info.Mode().IsRegular() {
@@ -100,8 +107,7 @@ func inspectSelected(ctx context.Context, file *os.File, w Window, initial os.Fi
 	if e != nil {
 		return nil, e
 	}
-	types := map[string]byte{".mkv": 1, ".mp4": 2, ".m4v": 2, ".webm": 3, ".mov": 4, ".avi": 5, ".ts": 6, ".m2ts": 6, ".mpg": 7, ".mpeg": 7}
-	kind, ok := types[strings.ToLower(filepath.Ext(file.Name()))]
+	kind, ok := movieTypes[strings.ToLower(filepath.Ext(file.Name()))]
 	if !ok {
 		return nil, errSource
 	}

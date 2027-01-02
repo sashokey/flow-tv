@@ -34,7 +34,7 @@ def check_identity(actual: str, expected: str) -> None:
 
 class Packages(unittest.TestCase):
     def test_signed_app(self) -> None:
-        for bundle, version in ((APP,"1.15.1"), (ACTION,"1.13.1")):
+        for bundle, version in ((APP,"1.16.1"), (ACTION,"1.14.1")):
             self.assertTrue(bundle.is_dir())
             check_version(plist((bundle/"Contents/Info.plist").read_bytes()),version)
             execute("codesign","--verify","--deep","--strict",bundle)
@@ -64,7 +64,7 @@ class Packages(unittest.TestCase):
             self.fail("Missing signing certificate digest")
         check_identity(digest[1], os.environ["FLOW_ANDROID_SHA256"])
         data = execute("aapt2","dump","badging",APK).decode()
-        self.assertIn("name='local.flowtv.player' versionCode='11201' versionName='1.12.1'",data)
+        self.assertIn("name='local.flowtv.player' versionCode='11202' versionName='1.12.2'",data)
         self.assertNotIn("application-debuggable",data)
         self.assertIn("leanback-launchable-activity:",data)
         with zipfile.ZipFile(APK) as archive:
