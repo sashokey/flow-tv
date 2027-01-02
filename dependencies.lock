@@ -140,11 +140,11 @@
       "url": "https://codeload.github.com/Z1xus/open-svpflow/tar.gz/badc0de43f58be9468edc98631fef612edfbab27"
     },
     "pkgconf": {
-      "file": "pkgconf.tar.gz",
+      "file": "pkgconf-3.0.12.tar.gz",
       "repository": "https://github.com/pkgconf/pkgconf",
-      "revision": "bacba0d7fa40da2e36faae32bfc09f4d60f5cd7b",
-      "sha256": "709dcb86ab51e6457a7b8e0d2803f4171f24a61b7df92b63ba6817e74d59001b",
-      "url": "https://codeload.github.com/pkgconf/pkgconf/tar.gz/bacba0d7fa40da2e36faae32bfc09f4d60f5cd7b"
+      "revision": "7790706a2a0125f8e56758562ca7823b3b3dafcb",
+      "sha256": "585a2c9a34465110a473818e2cc45d0f7f93af8ceabb941b115d38166d7310f7",
+      "url": "https://codeload.github.com/pkgconf/pkgconf/tar.gz/7790706a2a0125f8e56758562ca7823b3b3dafcb"
     },
     "placebo": {
       "file": "placebo.tar.gz",
