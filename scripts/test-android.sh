@@ -13,6 +13,13 @@ for test in CadenceTest PlaybackTest SurfaceTest HandoffTest; do
     "${temp}/${test}"
     echo "${test} passed"
 done
+compile_cpp clang++ -idirafter "${out}/tools/android-ndk-r30/toolchains/llvm/prebuilt/darwin-x86_64/sysroot/usr/include" \
+    android/tests/ColorTest.cpp -framework OpenGL -o "${temp}/ColorTest"
+(cd "${temp}" && ./ColorTest)
+for variant in direct retain; do
+    "${out}/tools/bin/glslang" -l "${temp}/${variant}.frag"
+done
+echo "ColorTest passed"
 compiler=$(command -v javac)
 compiler=$(realpath "${compiler}")
 jni="${compiler%/bin/javac}/include"

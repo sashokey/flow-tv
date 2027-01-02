@@ -3,6 +3,7 @@
 #include "playback.h"
 #include <mpv/client.h>
 #include <cmath>
+#include <string_view>
 
 class Movie {
     mpv_handle* mp=mpv_create();
@@ -45,11 +46,16 @@ class Movie {
             case 5:setNumber(item,width);break;
             case 6:setNumber(item,height);break;
             case 7:if(item.format==MPV_FORMAT_FLAG&&item.data)buffering=*static_cast<int*>(item.data);break;
+            case 8:{
+                const char* gamma=item.format==MPV_FORMAT_STRING&&item.data?*static_cast<char**>(item.data):nullptr;
+                streamPQ=gamma&&std::string_view(gamma)=="pq";
+                break;
+            }
         }
     }
 public:
     double position=0,duration=0,fps=0,estimated=0,width=0,height=0;
-    bool buffering=false,loaded=false;
+    bool buffering=false,loaded=false,streamPQ=false;
     ~Movie(){if(mp)mpv_terminate_destroy(mp);}
     void openPaused(jobject surface,int fd,int64_t from,const VerifiedSource& source){
         if(!mp)throw std::runtime_error("mpv_create");
@@ -89,6 +95,7 @@ public:
             if(mpv_observe_property(mp,id++,name,MPV_FORMAT_DOUBLE)<0)throw std::runtime_error("property");
         }
         if(mpv_observe_property(mp,7,"paused-for-cache",MPV_FORMAT_FLAG)<0)throw std::runtime_error("property");
+        if(mpv_observe_property(mp,8,"video-params/gamma",MPV_FORMAT_STRING)<0)throw std::runtime_error("property");
         auto path=source.remote()?source.url:"fd://"+std::to_string(fd);
         const char* cmd[]={"loadfile",path.c_str(),"replace",nullptr};
         if(mpv_command(mp,cmd)<0)throw std::runtime_error("mpv_load");

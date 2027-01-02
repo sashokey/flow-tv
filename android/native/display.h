@@ -1,5 +1,6 @@
 #pragma once
 #include "timing.h"
+#include "color.h"
 #include "sequence.h"
 #include "surface.h"
 #include <cstring>
@@ -62,6 +63,8 @@ class Display {
 
     ASurfaceTexture* source=nullptr;
     jobject javaTexture=nullptr;
+    jmethodID dataSpace=nullptr;
+    bool pq=false;
     JNIEnv* env;
     GLuint oes=0,basic=0,fbo=0,packed=0,warpProgram=0;
     GLuint adjacent=0,maskTexture=0;
@@ -167,19 +170,13 @@ void main(){
         glTexParameteri(type,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
     }
     void compile(){
-        basic=program(R"(#version 300 es
-#extension GL_OES_EGL_image_external_essl3 : require
-precision highp float;
-uniform samplerExternalOES movie;
-uniform mat4 tr;
-in vec2 uv;
-out vec4 color;
-void main(){color=texture(movie,(tr*vec4(uv,0.,1.)).xy);})");
+        basic=program(movieShader(false).c_str());
     }
     void external(GLuint id){
         glUseProgram(id);
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_EXTERNAL_OES,oes);
+        glUniform1i(glGetUniformLocation(id,"pq"),pq);
         glUniformMatrix4fv(glGetUniformLocation(id,"tr"),1,GL_FALSE,transform);
     }
     template<class Draw> void present(Ns deadline,Draw draw){
@@ -248,6 +245,8 @@ public:
         glBindTexture(GL_TEXTURE_EXTERNAL_OES,oes);textureParams(GL_TEXTURE_EXTERNAL_OES);
         auto method=env->GetStaticMethodID(activity,"texture","(II)Landroid/graphics/SurfaceTexture;");
         javaTexture=env->CallStaticObjectMethod(activity,method,int(oes),key);
+        dataSpace=env->GetMethodID(env->GetObjectClass(javaTexture),"getDataSpace","()I");
+        check(dataSpace&&!env->ExceptionCheck(),"data space");
         source=ASurfaceTexture_fromSurfaceTexture(env,javaTexture);
         jclass cls=env->FindClass("android/view/Surface");
         auto constructor=env->GetMethodID(cls,"<init>","(Landroid/graphics/SurfaceTexture;)V");
@@ -257,8 +256,11 @@ public:
         glPixelStorei(GL_UNPACK_ALIGNMENT,1);
     }
 
-    Ns acquire(){
+    Ns acquire(bool streamPQ){
         check(ASurfaceTexture_updateTexImage(source)==0,"texture");
+        const int space=env->CallIntMethod(javaTexture,dataSpace);
+        check(!env->ExceptionCheck(),"data space");
+        pq=pqFrame(space,streamPQ);
         ASurfaceTexture_getTransformMatrix(source,transform);
         return ASurfaceTexture_getTimestamp(source);
     }
@@ -360,19 +362,7 @@ public:
         return image;
     }
     void setupWarp(){
-        storeColor=program(R"(#version 300 es
-#extension GL_OES_EGL_image_external_essl3 : require
-precision highp float;
-uniform samplerExternalOES movie;
-uniform mat4 tr;
-in vec2 uv;
-out vec4 color;
-void main(){
-    vec3 rgb=texture(movie,(tr*vec4(uv.x,1.-uv.y,0.,1.)).xy).rgb;
-    color=vec4(dot(rgb,vec3(.182586,.614231,.062007))+16./255.,
-               dot(rgb,vec3(-.100644,-.338572,.439216))+128./255.,
-               dot(rgb,vec3(.439216,-.398942,-.040274))+128./255.,1.);
-})");
+        storeColor=program(movieShader(true).c_str());
         reduce=program(R"(#version 300 es
 precision highp float;
 uniform sampler2D photo;

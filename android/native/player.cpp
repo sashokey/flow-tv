@@ -263,7 +263,7 @@ class PlaybackSession {
             --commands.frames;
         }
         Ns arrival=now();
-        Ns pts=view.acquire();
+        Ns pts=view.acquire(movie.streamPQ);
         if(doubled)flow_frame_consumed(selected()&&!timeline.paused()&&commands.seek<0);
         auto position=timeline.decoded(batch,pts/1000);
         if(!position)return;
