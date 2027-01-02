@@ -64,7 +64,7 @@ class Display {
     ASurfaceTexture* source=nullptr;
     jobject javaTexture=nullptr;
     jmethodID dataSpace=nullptr;
-    bool pq=false;
+    Transfer transferFunction=Transfer::SDR;
     JNIEnv* env;
     GLuint oes=0,basic=0,fbo=0,packed=0,warpProgram=0;
     GLuint adjacent=0,maskTexture=0;
@@ -176,7 +176,7 @@ void main(){
         glUseProgram(id);
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_EXTERNAL_OES,oes);
-        glUniform1i(glGetUniformLocation(id,"pq"),pq);
+        glUniform1i(glGetUniformLocation(id,"transfer"),int(transferFunction));
         glUniformMatrix4fv(glGetUniformLocation(id,"tr"),1,GL_FALSE,transform);
     }
     template<class Draw> void present(Ns deadline,Draw draw){
@@ -256,11 +256,11 @@ public:
         glPixelStorei(GL_UNPACK_ALIGNMENT,1);
     }
 
-    Ns acquire(bool streamPQ){
+    Ns acquire(Transfer stream){
         check(ASurfaceTexture_updateTexImage(source)==0,"texture");
         const int space=env->CallIntMethod(javaTexture,dataSpace);
         check(!env->ExceptionCheck(),"data space");
-        pq=pqFrame(space,streamPQ);
+        transferFunction=frameTransfer(space,stream);
         ASurfaceTexture_getTransformMatrix(source,transform);
         return ASurfaceTexture_getTimestamp(source);
     }

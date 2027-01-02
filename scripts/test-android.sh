@@ -24,6 +24,7 @@ compiler=$(command -v javac)
 compiler=$(realpath "${compiler}")
 jni="${compiler%/bin/javac}/include"
 compile_cpp clang++ -isystem "${jni}" -isystem "${jni}/darwin" -isystem "${out}/prefix/include" \
+    -idirafter "${out}/tools/android-ndk-r30/toolchains/llvm/prebuilt/darwin-x86_64/sysroot/usr/include" \
     android/tests/SourceTest.cpp -o "${temp}/SourceTest"
 "${temp}/SourceTest"
 echo "SourceTest passed"

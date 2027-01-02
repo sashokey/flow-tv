@@ -41,8 +41,8 @@ void main(){
     return id;
 }
 
-static void sample(GLuint id,bool pq,Pixel input,Pixel expected){
-    glUniform1i(glGetUniformLocation(id,"pq"),pq);
+static void sample(GLuint id,Transfer transfer,Pixel input,Pixel expected){
+    glUniform1i(glGetUniformLocation(id,"transfer"),int(transfer));
     glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA32F,1,1,0,GL_RGBA,GL_FLOAT,input.data());
     glDrawArrays(GL_TRIANGLES,0,3);
     Pixel output{};
@@ -85,21 +85,34 @@ int main(){
     const GLuint direct=program(false);
     constexpr Pixel white{.508078f,.508078f,.508078f,1};
     constexpr Pixel warm{.508078f,.440282f,.357012f,1};
-    sample(direct,true,white,{.74915f,.74915f,.74915f,1});
-    sample(direct,true,{0,0,0,1},{0,0,0,1});
-    sample(direct,true,{.751827f,.751827f,.751827f,1},{.9611f,.9611f,.9611f,1});
-    sample(direct,true,warm,{.794f,.49746f,.32227f,1});
-    sample(direct,false,warm,warm);
+    sample(direct,Transfer::PQ,white,{.74915f,.74915f,.74915f,1});
+    sample(direct,Transfer::PQ,{0,0,0,1},{0,0,0,1});
+    sample(direct,Transfer::PQ,{.751827f,.751827f,.751827f,1},{.9611f,.9611f,.9611f,1});
+    sample(direct,Transfer::PQ,warm,{.794f,.49746f,.32227f,1});
+    sample(direct,Transfer::SDR,warm,warm);
+    constexpr Pixel hlgWarm{.75f,.5f,.35f,1};
+    sample(direct,Transfer::HLG,hlgWarm,{.87219f,.40365f,.31033f,1});
+    sample(direct,Transfer::HLG,{0,0,0,1},{0,0,0,1});
+    sample(direct,Transfer::HLG,{.5f,.5f,.5f,1},{.63513f,.63513f,.63513f,1});
+    sample(direct,Transfer::HLG,{.75f,.75f,.75f,1},{.84638f,.84638f,.84638f,1});
+    sample(direct,Transfer::HLG,{1,1,1,1},{.9611f,.9611f,.9611f,1});
     const GLuint retained=program(true);
-    sample(retained,true,white,{.706f,.502f,.502f,1});
-    sample(retained,false,{1,0,0,1},{.24533f,.40132f,.94118f,1});
+    sample(retained,Transfer::PQ,white,{.706f,.502f,.502f,1});
+    sample(retained,Transfer::HLG,hlgWarm,{.48917f,.41382f,.71151f,1});
+    sample(retained,Transfer::SDR,{1,0,0,1},{.24533f,.40132f,.94118f,1});
     CGLSetCurrentContext(nullptr);
     CGLReleaseContext(ctx);
-    assert(pqFrame(ADATASPACE_BT2020_PQ,false));
-    assert(pqFrame(ADATASPACE_BT2020_ITU_PQ,false));
-    assert(pqFrame(ADATASPACE_UNKNOWN,true));
-    assert(!pqFrame(ADATASPACE_UNKNOWN,false));
-    assert(!pqFrame(ADATASPACE_BT709,true));
-    assert(!pqFrame(ADATASPACE_BT2020,false));
-    assert(!pqFrame(ADATASPACE_BT2020_HLG,true));
+    assert(streamTransfer("pq")==Transfer::PQ);
+    assert(streamTransfer("hlg")==Transfer::HLG);
+    assert(streamTransfer("bt.1886")==Transfer::SDR);
+    assert(streamTransfer("")==Transfer::SDR);
+    assert(frameTransfer(ADATASPACE_BT2020_PQ,Transfer::SDR)==Transfer::PQ);
+    assert(frameTransfer(ADATASPACE_BT2020_ITU_PQ,Transfer::HLG)==Transfer::PQ);
+    assert(frameTransfer(ADATASPACE_UNKNOWN,Transfer::PQ)==Transfer::PQ);
+    assert(frameTransfer(ADATASPACE_UNKNOWN,Transfer::HLG)==Transfer::HLG);
+    assert(frameTransfer(ADATASPACE_UNKNOWN,Transfer::SDR)==Transfer::SDR);
+    assert(frameTransfer(ADATASPACE_BT709,Transfer::PQ)==Transfer::SDR);
+    assert(frameTransfer(ADATASPACE_BT2020,Transfer::HLG)==Transfer::SDR);
+    assert(frameTransfer(ADATASPACE_BT2020_HLG,Transfer::PQ)==Transfer::HLG);
+    assert(frameTransfer(ADATASPACE_BT2020_ITU_HLG,Transfer::SDR)==Transfer::HLG);
 }

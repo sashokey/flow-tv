@@ -1,6 +1,7 @@
 #pragma once
 #include "source.h"
 #include "catalog.h"
+#include "color.h"
 #include "playback.h"
 #include <mpv/client.h>
 #include <cmath>
@@ -54,7 +55,7 @@ class Movie {
                 break;
             case 8:{
                 const char* gamma=item.format==MPV_FORMAT_STRING&&item.data?*static_cast<char**>(item.data):nullptr;
-                streamPQ=gamma&&std::string_view(gamma)=="pq";
+                transfer=gamma?streamTransfer(gamma):Transfer::SDR;
                 break;
             }
         }
@@ -62,7 +63,8 @@ class Movie {
 public:
     Catalog catalog;
     double position=0,duration=0,fps=0,estimated=0,width=0,height=0;
-    bool buffering=false,loaded=false,streamPQ=false;
+    bool buffering=false,loaded=false;
+    Transfer transfer=Transfer::SDR;
     ~Movie(){if(mp)mpv_terminate_destroy(mp);}
     void openPaused(jobject surface,int fd,int64_t from,const VerifiedSource& source,int channels){
         if(!mp)throw std::runtime_error("mpv_create");
